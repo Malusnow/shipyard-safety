@@ -1,6 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createPool, Pool } from 'mysql2/promise';
+import type { RowDataPacket } from 'mysql2';
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
@@ -15,11 +16,20 @@ export class DatabaseService implements OnModuleDestroy {
       database: this.config.getOrThrow<string>('DB_NAME'),
       connectionLimit: 10,
       waitForConnections: true,
+      timezone: 'Z',
     });
   }
 
   async ping(): Promise<void> {
     await this.pool.execute('SELECT 1');
+  }
+
+  async execute<T extends RowDataPacket[]>(
+    sql: string,
+    values: (string | number | boolean | Date | null)[],
+  ): Promise<T> {
+    const [rows] = await this.pool.execute<T>(sql, values);
+    return rows;
   }
 
   async onModuleDestroy(): Promise<void> {
