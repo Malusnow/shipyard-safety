@@ -1,0 +1,168 @@
+# 船舶修造厂危险作业许可与隐患闭环系统 — API 接口设计
+
+版本 1.0；以已初始化的 `database/schema.sql` 为字段与状态基线。接口是开发契约，尚未实现或测试。
+
+## 1. 公共约定
+
+- Base URL：`/api`。JSON 请求与响应；除 login 外均使用 `Authorization: Bearer <token>`（现有 health 接口保留公开，仅返回健康状态）。
+- API 使用 camelCase，Repository 映射 SQL snake_case；ID 为正整数。时间采用 ISO 8601（含时区），后端统一 UTC 写入 DATETIME、读取时明确 UTC 并序列化为 ISO；前端按船厂本地时区 Asia/Shanghai 展示。
+- 成功统一 HTTP 200（创建 201）：`{"code":"OK","message":"成功","data":{}}`。删除、密码修改等无返回内容操作 data 为 null。
+- 分页：page 默认1，pageSize 默认20、最大100；返回 `data:{items:[],total:0,page:1,pageSize:20}`。按时间倒序、ID 倒序稳定排序；无权限数据先过滤再计数。
+- 错误：`{"code":"INVALID_STATE","message":"当前状态不允许该操作","data":null}`。HTTP 状态必须与错误一致。
+
+| HTTP | code | 场景 |
+|---|---|---|
+| 400 | VALIDATION_ERROR | 参数、枚举、时间或必填内容错误 |
+| 401 | UNAUTHORIZED | 登录失败、token 无效或账号停用 |
+| 403 | FORBIDDEN | 角色无权访问接口 |
+| 404 | NOT_FOUND | 记录不存在或不在本人数据访问范围 |
+| 409 | INVALID_STATE / OPEN_HAZARDS / PERMIT_EXPIRED / DUPLICATE / IN_USE / CONFLICT | 状态冲突、隐患未关闭、许可失效、重复值、被引用、并发冲突 |
+| 500 | INTERNAL_ERROR | 未知服务端异常；不返回 SQL、堆栈或密钥 |
+
+DTO 拒绝未知字段，校验字符串非空白及 SQL 长度；TEXT 内容暂限 10000 字符。路径参数、分页及筛选采用明确 DTO，禁止客户端指定 applicantId、reporterId、approverId、rectifierId、inspectorId、状态等服务端字段。用户和基础数据 status 为 0/1。列表接口不返回 passwordHash。
+
+角色缩写：W=WORKER，A=APPROVER，S=SAFETY_MANAGER，M=ADMIN，ALL=四角色。以下路径省略 `/api` 前缀。未注明可选的 body 字段均必填；PATCH 至少提供一个允许修改的字段。
+
+## 2. 认证与账号
+
+| 方法与路径 | 权限 | 请求 | data |
+|---|---|---|---|
+| POST /auth/login | 公开 | employeeNo,password | accessToken,expiresIn,user |
+| GET /auth/me | ALL | — | User |
+| GET /auth/menus | ALL | — | MenuItem[] |
+| PATCH /auth/password | ALL | oldPassword,newPassword | null |
+| GET /roles | M | — | Role[] |
+| GET /users | M | page,pageSize,keyword?,roleId?,status? | Page<User> |
+| POST /users | M | employeeNo,realName,roleId,password | User |
+| PATCH /users/:id | M | realName?,roleId?,status? | User |
+| PATCH /users/:id/password | M | newPassword | null |
+| GET /users/rectifiers | S | keyword?,page,pageSize | Page<{id,employeeNo,realName}> |
+
+User={id,employeeNo,realName,roleId,roleCode,roleName,status,createdAt,updatedAt}；Role={id,code,name,description}。MenuItem={title,path,componentKey,icon?,hidden?}，扁平路由数组；图标及组件标识仅匹配前端白名单。工作台按身份显示内容。
+
+登录请求示例：
+```json
+{"employeeNo":"admin","password":"<用户密码>"}
+```
+响应示例（data 部分）：
+```json
+{"accessToken":"<JWT>","expiresIn":3600,"user":{"id":1,"employeeNo":"admin","realName":"系统管理员","roleId":4,"roleCode":"ADMIN","roleName":"系统管理员","status":1,"createdAt":"2026-12-14T00:00:00Z","updatedAt":"2026-12-14T00:00:00Z"}}
+```
+
+登录查询工号及角色、验证 bcrypt 哈希和启用状态；JWT sub 为用户 ID，1 小时有效期。密码至少8字符且 UTF-8 不超过72字节（bcrypt 限制）；初始 admin 由本地脚本使用 bcrypt 生成哈希后初始化，禁止明文默认密码。退出登录由前端清除凭据及缓存，不提供虚假的服务端撤销接口。登录限速，不区分工号不存在与密码错误。
+
+禁止删除用户、停用或降级最后一个启用 ADMIN，禁止管理员自行停用或改变自身角色。存在未终结本人作业或待整改/待复查责任任务时，不允许停用或改变对应作业人员角色；锁定用户及相关记录完成检查，避免并发破坏规则。rectifiers 仅返回启用 WORKER 的必要字段。
+
+## 3. 基础数据
+
+`/work-types` 与 `/work-locations` 使用相同接口规则，以下 `/{resource}` 替换为其中之一。
+
+| 方法与路径 | 权限 | 请求 | data |
+|---|---|---|---|
+| GET /{resource}/options | W,A,S | — | {id,name}[]，仅启用项 |
+| GET /{resource} | S | page,pageSize,keyword?,status? | Page<BasicItem> |
+| POST /{resource} | S | name,description? | BasicItem |
+| PATCH /{resource}/:id | S | name?,description?,status? | BasicItem |
+| DELETE /{resource}/:id | S | — | null |
+
+BasicItem={id,name,description,status,createdAt,updatedAt}。名称唯一；类别最长50、地点最长100、描述最长500。已引用禁止删除；停用不影响历史读取及已有申请继续流转，禁止新申请选择停用项。创建申请与停用基础数据需协调行锁。
+
+## 4. 作业许可与审批
+
+Permit={id,applicantId,applicantName,workTypeId,workTypeName,locationId,locationName,title,description,safetyMeasures,plannedStartAt,plannedEndAt,actualStartAt,actualEndAt,status,createdAt,submittedAt,updatedAt,lastControlBy,lastControlAt,lastControlReason,expired}。expired 为查询时计算（now >= plannedEndAt），不入库。编号由 ID 生成。Approval={id,permitId,approverId,approverName,result,opinion,createdAt}。
+
+| 方法与路径 | 权限 | 请求 | data |
+|---|---|---|---|
+| POST /permits | W | PermitInput | Permit |
+| GET /permits | W,A,S | page,pageSize,keyword?,status?,workTypeId?,locationId? | Page<Permit> |
+| GET /permits/:id | W,A,S | — | PermitDetail |
+| PATCH /permits/:id | W | EditablePermitInput（部分字段） | Permit |
+| POST /permits/:id/resubmit | W | — | Permit |
+| POST /permits/:id/approve | A | result,opinion,hazards? | PermitDetail |
+| GET /approvals/mine | A | page,pageSize,result? | Page<Approval + permitTitle> |
+| POST /permits/:id/start | W | — | Permit |
+| POST /permits/:id/suspend | S | reason | Permit |
+| POST /permits/:id/resume | S | reason | Permit |
+| POST /permits/:id/complete | W | siteCleared:true | Permit |
+| POST /permits/:id/withdraw | W | — | Permit |
+| POST /permits/:id/cancel | W | — | Permit |
+| POST /permits/:id/terminate | S | reason | Permit |
+
+PermitInput={workTypeId,locationId,title,description,safetyMeasures,plannedStartAt,plannedEndAt}；EditablePermitInput 为其中除 workTypeId/locationId 外字段；PermitDetail={permit:Permit,approvals:Approval[],hazards:Hazard[]}（详情仅返回授权数据；历史按时间及 ID 排序）。
+
+W 列表及完整详情仅本人申请；非本人整改任务只通过隐患详情取得必要作业上下文，不获得完整作业及审批历史。A 列表及详情范围为当前待审批或本人曾审批的作业；历史详情的审批记录仅本人记录，关联隐患可读用于审批追溯。S 全厂可读；M 不具备业务访问权限。
+
+### 4.1 状态及事务
+
+| 动作 | 前置条件 | 结果 |
+|---|---|---|
+| 创建 | 类别地点启用；结束晚于开始且尚未过期 | PENDING |
+| 编辑 | 本人 RETURNED/WITHDRAWN；时间有效 | 状态不变 |
+| 重提 | 本人 RETURNED/WITHDRAWN；时间有效、所有关联隐患关闭 | PENDING，更新 submittedAt |
+| 审批通过 | PENDING，尚未过期，无未关闭隐患；hazards 为空 | APPROVED，追加审批记录 |
+| 审批退回 | PENDING；意见完整 | RETURNED，追加审批及零至多条隐患 |
+| 开始 | 本人 APPROVED；plannedStartAt <= now < plannedEndAt；无未关闭隐患 | IN_PROGRESS，记录实际开始 |
+| 暂停 | IN_PROGRESS；人工确认 | SUSPENDED，记录最近管控人员、时间、原因 |
+| 恢复 | SUSPENDED；许可有效，无未关闭隐患 | IN_PROGRESS，更新最近管控信息 |
+| 完成 | 本人 IN_PROGRESS；确认清理、无未关闭隐患 | COMPLETED，记录实际结束；过期后仍允许记录实际完成，不代表延长许可 |
+| 撤回 | 本人 PENDING | WITHDRAWN |
+| 取消 | 本人 PENDING/RETURNED/WITHDRAWN/APPROVED | CANCELLED，隐患保留 |
+| 终止 | IN_PROGRESS/SUSPENDED；人工确认 | TERMINATED，记录实际结束与最近管控信息 |
+
+审批 result=APPROVED/RETURNED；hazards 可选数组，每项 {title,description,severity}，仅退回时允许非空。登记审批隐患时后端从作业获取地点、设 source=APPROVAL、reporterId=当前用户、status=UNASSIGNED。一次事务写审批记录、全部隐患及作业状态。无独立的审批隐患写入口，避免产生孤立审批操作。
+
+示例：`POST /permits/12/approve`
+```json
+{"result":"RETURNED","opinion":"现场防护措施尚未落实","hazards":[{"title":"防护措施缺失","description":"现场检查发现防护措施未落实","severity":"GENERAL"}]}
+```
+
+## 5. 隐患闭环
+
+Hazard={id,permitId,permitTitle,locationId,locationName,reporterId,reporterName,assigneeId,assigneeName,assignedBy,title,description,source,severity,status,createdAt,assignedAt,closedAt,updatedAt}；可空字段使用 null。Rectification={id,hazardId,rectifierId,rectifierName,content,createdAt}；Reinspection={id,rectificationId,inspectorId,inspectorName,result,opinion,createdAt}。
+
+| 方法与路径 | 权限 | 请求 | data |
+|---|---|---|---|
+| GET /hazards | W,A,S | page,pageSize,keyword?,status?,severity?,permitId?,locationId?,scope? | Page<Hazard> |
+| GET /hazards/:id | W,A,S | — | {hazard,attempts:[{rectification,reinspection:null或对象}],permitContext:null或{ id,title,locationName,status }} |
+| POST /hazards | S | HazardInput | {hazard,permit:null或Permit} |
+| POST /hazards/:id/assign | S | assigneeId | Hazard |
+| POST /hazards/:id/rectifications | W | content | {hazard,rectification} |
+| POST /hazards/:id/reinspections | S | rectificationId,result,opinion | {hazard,reinspection} |
+
+HazardInput={title,description,severity,permitId?,locationId?,suspendPermit?,reason?}。severity=GENERAL/MAJOR。独立登记必须提供 locationId，permitId 为空，source=ROUTINE_PATROL；关联登记由 permitId 推导地点（若传 locationId 必须一致），source=WORK_PATROL，仅 IN_PROGRESS/SUSPENDED 可登记；suspendPermit=true 仅 IN_PROGRESS 且 reason 必填，由管理员主动确认；登记与暂停同事务。未选暂停则不改变作业状态，重大隐患提示必须遵守现场安全要求，不视为允许违规继续作业。审批来源只能通过审批接口写入。
+
+W 可读本人申请关联隐患及本人当前/历史整改任务，scope=assigned 时仅当前责任人，scope=history 时仅曾提交整改者；默认并集。A 仅可读其审批范围内作业的关联隐患；S 可读全部。非当前责任人不得提交整改。历史责任人只读本人历史整改及对应复查，不能查看后续其他责任人的整改内容，除非另有本人作业权限。scope 仅 W 使用。
+
+| 动作 | 前置条件 | 写入 |
+|---|---|---|
+| 分配 | UNASSIGNED；责任人启用且为 W | 更新 assigneeId、assignedBy、assignedAt，转 PENDING_RECTIFICATION |
+| 重新分配 | PENDING_RECTIFICATION；同上 | 更新责任人及分配信息，历史不覆盖 |
+| 整改提交 | PENDING_RECTIFICATION，当前责任人 | INSERT rectifications；转 PENDING_REINSPECTION |
+| 复查通过 | PENDING_REINSPECTION；指定 ID 为最新未复查整改 | INSERT reinspection_records；CLOSED，写 closedAt |
+| 复查失败 | 同上 | INSERT reinspection_records；转 PENDING_RECTIFICATION，closedAt 保持 null |
+
+复查 result=PASSED/FAILED；一次整改最多一次复查。整改单和复查单不可修改删除。提交与复查各自使用事务；关联作业先锁作业后锁隐患，锁定读校验最新记录，避免重复提交及并发状态覆盖。隐患关闭不自动重提或恢复作业。
+
+示例：`POST /hazards/8/reinspections`
+```json
+{"rectificationId":19,"result":"PASSED","opinion":"现场复查通过"}
+```
+
+## 6. 工作台与统计
+
+| 方法与路径 | 权限 | 请求 | data |
+|---|---|---|---|
+| GET /dashboard | ALL | — | 按角色返回下述字段 |
+| GET /statistics/overview | S | — | 作业数、隐患数、未关闭隐患数、闭环率及分布 |
+
+Dashboard data：{roleCode,counts}；W：myPendingPermits,myApprovedPermits,myRectificationTasks；A：pendingPermits,myApprovals；S：inProgressPermits,openHazards,unassignedHazards,pendingReinspections；M：totalUsers,enabledUsers,disabledUsers。全部按当前角色数据范围统计。
+
+Overview data：{totalPermits,totalHazards,openHazards,closureRate,permitByStatus,permitByType,hazardByStatus,hazardBySeverity,hazardByLocation}。分布数组为 {key,label,count}，类别/地点 key 为 ID，状态/等级 key 为代码；closureRate 为 0~100 数值（无隐患为 null）。第一版全量统计，不额外做日期过滤或统计表。
+
+## 7. 联调及验收
+
+先实现认证接口（login → me → menus），用四种账号验证动态菜单及接口角色隔离，再按架构文档顺序开发。测试覆盖错误密码、停用、越权、分页、类别地点停用、审批退回、两轮整改、过期、人工暂停恢复、异常终止、并发审批/复查及事务回滚。前端以 HTTP 状态和 code 处理异常，成功后失效相关列表、详情、工作台及统计缓存；不使用乐观更新推进安全业务状态。
+
+## 8. 本次默认决策
+
+接口命名、分页、统一响应、UTC 传输、JWT 一小时、列表范围、审批隐患批量提交、角色工作台字段为开发默认契约；不新增表。已执行的 SQL 未包含完整管控历史、token 撤销、申请快照及整改期限，本接口亦不承诺这些能力。上述契约需要在实际模块开发及测试中验证，若调整需同步更新文档。
