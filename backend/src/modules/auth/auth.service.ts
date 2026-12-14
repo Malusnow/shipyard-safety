@@ -11,6 +11,18 @@ export class AuthService {
     private readonly jwt: JwtService,
   ) {}
 
+  async getCurrentUser(id: number) {
+    const user = await this.repository.findById(id);
+    if (!user || user.status !== 1) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: '用户不存在或账号已停用',
+        data: null,
+      });
+    }
+    return user;
+  }
+
   async login(dto: LoginDto) {
     const account = await this.repository.findByEmployeeNo(dto.employeeNo);
     if (

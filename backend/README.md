@@ -31,6 +31,25 @@
 $ npm install
 ```
 
+## 数据初始化
+
+先执行 `database/schema.sql` 建表。在 `backend` 目录将 `.env.example` 复制为 `.env`
+（已有 `.env` 时只补充缺少的配置），填写数据库连接及以下管理员配置：
+
+- `ADMIN_EMPLOYEE_NO`：工号，非空白且不超过32字符。
+- `ADMIN_REAL_NAME`：姓名，非空白且不超过50字符。
+- `ADMIN_PASSWORD`：密码，至少8字符、非全空白且 UTF-8 不超过72字节。
+
+```bash
+npm run db:seed
+```
+
+脚本复用现有数据库连接，补齐 WORKER、APPROVER、SAFETY_MANAGER、ADMIN 四个角色，
+并使用 bcryptjs 创建启用的管理员，按 ADMIN 代码关联角色，不依赖固定角色 ID。
+重复执行保留已有角色与账号；指定工号已存在时不会修改其姓名、密码、角色或状态。
+不需要先运行 `database/seed.sql`；本脚本不初始化作业类别或示例地点。
+失败后可修正原因并重跑；不记录密码或哈希。不要提交 `.env`。
+
 ## Compile and run the project
 
 ```bash
