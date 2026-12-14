@@ -1,4 +1,4 @@
-import { request } from '../../../shared/lib/request';
+import { request } from '../../../shared/api/request';
 
 export interface HealthResponse {
   status: 'ok';
