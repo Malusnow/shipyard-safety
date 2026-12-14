@@ -53,6 +53,14 @@ User={id,employeeNo,realName,roleId,roleCode,roleName,status,createdAt,updatedAt
 
 禁止删除用户、停用或降级最后一个启用 ADMIN，禁止管理员自行停用或改变自身角色。存在未终结本人作业或待整改/待复查责任任务时，不允许停用或改变对应作业人员角色；锁定用户及相关记录完成检查，避免并发破坏规则。rectifiers 仅返回启用 WORKER 的必要字段。
 
+用户列表 keyword 最长50字符，按工号或姓名包含匹配，`%`、`_` 视为普通字符；角色列表按 ID 升序返回。创建账号默认启用，工号不可修改；空 PATCH、显式 null、未知字段及非整数 ID/分页参数均拒绝。
+
+未终结本人作业依据 work_permits.applicant_id 检查 PENDING、RETURNED、APPROVED、IN_PROGRESS、SUSPENDED、WITHDRAWN；COMPLETED、CANCELLED、TERMINATED 不阻止账号变更。责任任务依据 hazards.assignee_id 检查 PENDING_RECTIFICATION、PENDING_REINSPECTION；不根据许可过期推断作业终结。
+
+用户管理写事务先锁固定 ADMIN 角色行，再按 ID 升序锁操作者和目标用户行，重新确认操作者仍为启用 ADMIN。禁止操作者停用自己或改变自身角色，与锁后重新鉴权共同保证至少保留操作者这个启用管理员，不额外查询管理员数量。停用或角色变更在同一事务内检查未完成任务，相关记录按作业行、隐患行的顺序锁定。数据库死锁和锁等待超时返回 409 CONFLICT，提示重试。
+
+后续作业创建、任务分配和责任人操作必须在事务内协调用户行锁，锁定后检查最新启用状态与角色，再执行相关业务写入；涉及关联记录时保持用户 → 作业 → 隐患的锁顺序，同类多行按 ID 排序。本阶段只实现用户管理关联检查，不提供作业或隐患写入接口。
+
 ## 3. 基础数据
 
 `/work-types` 与 `/work-locations` 使用相同接口规则，以下 `/{resource}` 替换为其中之一。
