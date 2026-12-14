@@ -2,6 +2,8 @@
 
 版本 1.0；依据 `01-prd.md`、`02-database-design.md` 和现有 `database/schema.sql`。
 
+本文包含后续模块的目标架构，目录及职责不代表功能均已实现；当前实现范围与验证状态见 [progress.md](progress.md)。
+
 ## 1. 技术架构
 
 采用 B/S、前后端分离、模块化单体。前端 React + TypeScript + Vite + Ant Design + React Router + TanStack Query + Zustand + Axios + Day.js；后端 NestJS + TypeScript + mysql2/promise + JWT + bcrypt；数据库 MySQL 8.0.46。使用 REST JSON 接口，不引入 ORM、Redis 或微服务。
@@ -20,7 +22,7 @@ flowchart LR
 
 | 模块 | 职责 | 数据表 |
 |---|---|---|
-| auth | 登录、当前身份、菜单、个人密码修改 | users、roles |
+| auth | 登录、当前身份、个人密码修改 | users、roles |
 | users | 用户创建、查询、角色分配、停用、重置密码 | users、roles |
 | basic-data | 类别、地点维护及可选项 | work_types、work_locations |
 | permits | 申请、审批、作业执行、状态转换、审批历史 | work_permits、approval_records |
@@ -43,7 +45,7 @@ backend/src/
     filters/             # 异常响应
     interceptors/        # 成功响应
   modules/
-    auth/                # auth.controller/service、menus.config、DTO
+    auth/                # auth.controller/service/repository、DTO
     users/               # controller/service/repository、DTO
     basic-data/
     permits/
@@ -66,8 +68,8 @@ backend/src/
 
 ```text
 frontend/src/
-  app/                   # Router、Providers、应用启动
-  layouts/               # DashboardLayout、Sidebar、Header
+  app/                   # Router、routes.config、Providers、应用启动
+  layouts/               # MainLayout、Sidebar、Header
   features/
     auth/
     users/
@@ -82,11 +84,15 @@ frontend/src/
   stores/                # 登录凭据等客户端状态
 ```
 
-feature 内按需要划分 pages、components、api、hooks、types，不强制每个目录都存在。页面负责查询与动作编排；表格及表单通过 props 接收数据和回调；请求函数只处理 HTTP。TanStack Query 管理用户信息、菜单、业务列表与详情等服务端状态；Zustand 管理 token 等客户端状态；表单状态留在 Ant Design Form，避免重复保存同一业务数据。
+feature 内按需要划分 pages、components、api、hooks、types，不强制每个目录都存在。页面负责查询与动作编排；表格及表单通过 props 接收数据和回调；请求函数只处理 HTTP。TanStack Query 管理用户信息、业务列表与详情等服务端状态；Zustand 仅管理 token，并使用 sessionStorage 持久化；表单状态留在 Ant Design Form，避免重复保存同一业务数据。菜单来源于前端路由配置，不作为服务端状态缓存。
 
-## 5. 动态菜单与路由
+## 5. 公共布局、角色菜单与路由
 
-统一 DashboardLayout + Outlet。后端 `ROLE_MENUS` 按角色返回路由描述，前端通过白名单 pageRegistry 映射为 React 页面；同一配置生成路由和侧边栏。详情路由也由后端返回，`hidden:true` 不显示于侧边栏。未知 componentKey 拒绝注册。登录后并行获取 me 和 menus，加载完成再渲染受保护路由；刷新重新获取；退出或 401 清除 token 和 Query 缓存；403 提示无权访问并重新获取身份及菜单。角色变化后下次请求即按数据库角色校验，不依赖旧菜单。
+当前采用前端统一的 `app/routes.config.tsx`，每项声明路径、页面组件、菜单名称、允许角色及可选的 `hidden`。Router 注册全部配置路由，Sidebar 按当前用户角色过滤同一配置，RequireRole 使用对应配置的角色列表校验页面访问；无权限的菜单隐藏，直接访问已注册但无权限的页面显示 403。隐藏路由不显示于侧边栏，仍进行角色校验。当前不新增、不调用后端 `/auth/menus` 接口，不使用后端 ROLE_MENUS 或前端 pageRegistry；此前需求及接口设计中的服务端菜单描述以本节当前方案为准。
+
+统一 MainLayout + Header + Sidebar + Outlet。RequireAuth 通过 `/auth/me` 获取最新用户并由 TanStack Query 缓存，通过 Outlet context 传给 MainLayout；MainLayout 读取该用户并向下级 Outlet 继续传递，供 RequireRole 和页面使用，不重复发起用户查询。MainLayout 通过 props 向 Header 传递姓名、角色和折叠、退出回调，向 Sidebar 传递角色与折叠状态。折叠状态由 MainLayout 的 useState 管理；菜单选中项直接根据当前路径推导。依赖方向为 Router → MainLayout、路由配置，Sidebar → 路由配置，路由配置 → 页面组件；页面组件不反向依赖 Router 或布局。
+
+登录成功缓存返回的用户并保存 token，进入工作台；刷新时通过 `/auth/me` 恢复身份后渲染受保护路由。退出或受保护请求返回 401 时取消查询、清除 token 和 Query 缓存；登录接口的 401 仅显示登录错误。前端角色校验只控制页面与交互，后端每次请求仍根据数据库中的最新角色和启用状态授权，不依赖前端配置。
 
 | 角色 | 可见菜单（路径） |
 |---|---|
@@ -104,7 +110,7 @@ PermitCreatePage 渲染 PermitForm 并传入 onSubmit；Form 校验后调用回�
 
 ## 7. 开发与测试顺序
 
-1. 公共数据库事务、响应、鉴权；初始化 admin；登录/me/menus 与统一布局联调。
+1. 公共数据库事务、响应、鉴权；初始化 admin；登录/me、前端统一路由与角色菜单、公共布局联调。
 2. 用户管理、基础数据管理。
 3. 作业创建、列表、详情、编辑和重新提交。
 4. 审批及隐患登记；分配、整改、复查闭环。
