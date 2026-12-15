@@ -75,6 +75,8 @@ User={id,employeeNo,realName,roleId,roleCode,roleName,status,createdAt,updatedAt
 
 BasicItem={id,name,description,status,createdAt,updatedAt}。名称唯一；类别最长50、地点最长100、描述最长500。已引用禁止删除；停用不影响历史读取及已有申请继续流转，禁止新申请选择停用项。创建申请与停用基础数据需协调行锁。
 
+基础数据新建默认启用；keyword 仅按名称包含匹配，最长分别为50/100字符，`%`、`_` 视为普通字符。options 按 ID 升序返回全部启用项。description 省略时新建存 NULL、编辑保持原值；传 null 清空，传字符串须非空白且不超过500字符。PATCH 拒绝空对象，name/status 不接受 null。
+
 ## 4. 作业许可与审批
 
 Permit={id,applicantId,applicantName,workTypeId,workTypeName,locationId,locationName,title,description,safetyMeasures,plannedStartAt,plannedEndAt,actualStartAt,actualEndAt,status,createdAt,submittedAt,updatedAt,lastControlBy,lastControlAt,lastControlReason,expired}。expired 为查询时计算（now >= plannedEndAt），不入库。编号由 ID 生成。Approval={id,permitId,approverId,approverName,result,opinion,createdAt}。

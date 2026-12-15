@@ -64,6 +64,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
     ) {
       return { status, code: 'INTERNAL_ERROR', message: '服务端异常' };
     }
+    if (exception.code === 'ER_ROW_IS_REFERENCED_2') {
+      return { status: 409, code: 'IN_USE', message: '记录已被引用，不能删除' };
+    }
     if (exception.code === 'ER_DUP_ENTRY') {
       return { status: 409, code: 'DUPLICATE', message: '唯一字段值已存在' };
     }
