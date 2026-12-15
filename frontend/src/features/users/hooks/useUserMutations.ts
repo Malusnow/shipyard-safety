@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { ApiError } from '../../../shared/api/request';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
 import { useAuthStore } from '../../../stores/auth.store';
@@ -25,8 +25,8 @@ export function useUserMutations(currentUserId: number, onSaved: () => void) {
   function refreshIdentityOnForbidden(error: Error) {
     if (
       useAuthStore.getState().token === token &&
-      axios.isAxiosError(error) &&
-      error.response?.status === 403
+      error instanceof ApiError &&
+      error.status === 403
     ) {
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me', token] });
     }

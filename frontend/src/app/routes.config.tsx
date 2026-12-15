@@ -15,6 +15,8 @@ import {
   TeamOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
+import { WorkTypesPage } from '../features/basic-data/pages/WorkTypesPage';
+import { WorkLocationsPage } from '../features/basic-data/pages/WorkLocationsPage';
 import { UsersPage } from '../features/users/pages/UsersPage';
 import { RolesPage } from '../features/users/pages/RolesPage';
 import { HomePage } from '../features/auth/pages/HomePage';
@@ -167,7 +169,7 @@ export const appRoutes: AppRoute[] = [
         path: '/basic-data/types',
         icon: <TagsOutlined />,
         title: '作业类别',
-        component: PagePlaceholder,
+        component: WorkTypesPage,
         roles: ['SAFETY_MANAGER'],
       },
       {
@@ -175,7 +177,7 @@ export const appRoutes: AppRoute[] = [
         path: '/basic-data/locations',
         icon: <EnvironmentOutlined />,
         title: '作业地点',
-        component: PagePlaceholder,
+        component: WorkLocationsPage,
         roles: ['SAFETY_MANAGER'],
       },
     ],
