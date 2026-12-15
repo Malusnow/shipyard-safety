@@ -1,6 +1,6 @@
 # 船舶修造厂危险作业许可与隐患闭环系统 — API 接口设计
 
-版本 1.0；以已初始化的 `database/schema.sql` 为字段与状态基线。接口是开发契约，尚未实现或测试。
+版本 1.0；以已初始化的 `database/schema.sql` 为字段与状态基线。接口是开发契约，各模块的实现与验证状态见 `progress.md`。
 
 ## 1. 公共约定
 
@@ -59,7 +59,7 @@ User={id,employeeNo,realName,roleId,roleCode,roleName,status,createdAt,updatedAt
 
 用户管理写事务先锁固定 ADMIN 角色行，再按 ID 升序锁操作者和目标用户行，重新确认操作者仍为启用 ADMIN。禁止操作者停用自己或改变自身角色，与锁后重新鉴权共同保证至少保留操作者这个启用管理员，不额外查询管理员数量。停用或角色变更在同一事务内检查未完成任务，相关记录按作业行、隐患行的顺序锁定。数据库死锁和锁等待超时返回 409 CONFLICT，提示重试。
 
-后续作业创建、任务分配和责任人操作必须在事务内协调用户行锁，锁定后检查最新启用状态与角色，再执行相关业务写入；涉及关联记录时保持用户 → 作业 → 隐患的锁顺序，同类多行按 ID 排序。本阶段只实现用户管理关联检查，不提供作业或隐患写入接口。
+后续作业创建、任务分配和责任人操作必须在事务内协调用户行锁，锁定后检查最新启用状态与角色，再执行相关业务写入；涉及关联记录时保持用户 → 作业 → 隐患的锁顺序，同类多行按 ID 排序。用户管理已实现关联检查；申请与审批阶段补齐作业创建、审批写入及相应用户行锁协调，隐患任务分配与整改操作留待后续阶段。
 
 ## 3. 基础数据
 
@@ -99,6 +99,8 @@ Permit={id,applicantId,applicantName,workTypeId,workTypeName,locationId,location
 | POST /permits/:id/terminate | S | reason | Permit |
 
 PermitInput={workTypeId,locationId,title,description,safetyMeasures,plannedStartAt,plannedEndAt}；EditablePermitInput 为其中除 workTypeId/locationId 外字段；PermitDetail={permit:Permit,approvals:Approval[],hazards:Hazard[]}（详情仅返回授权数据；历史按时间及 ID 排序）。
+
+申请列表 keyword 最长100字符，按申请标题或申请人姓名包含匹配，`%`、`_` 视为普通字符；类别与地点仍使用独立 ID 筛选。列表按 submittedAt、ID 倒序；详情历史按时间、ID 正序。计划时间按 DATETIME 秒精度存储与判断，输入须含时区。
 
 W 列表及完整详情仅本人申请；非本人整改任务只通过隐患详情取得必要作业上下文，不获得完整作业及审批历史。A 列表及详情范围为当前待审批或本人曾审批的作业；历史详情的审批记录仅本人记录，关联隐患可读用于审批追溯。S 全厂可读；M 不具备业务访问权限。
 
@@ -176,3 +178,9 @@ Overview data：{totalPermits,totalHazards,openHazards,closureRate,permitByStatu
 ## 8. 本次默认决策
 
 接口命名、分页、统一响应、UTC 传输、JWT 一小时、列表范围、审批隐患批量提交、角色工作台字段为开发默认契约；不新增表。已执行的 SQL 未包含完整管控历史、token 撤销、申请快照及整改期限，本接口亦不承诺这些能力。上述契约需要在实际模块开发及测试中验证，若调整需同步更新文档。
+
+## 9. 申请与审批阶段实现范围（2026-12-15）
+
+本阶段实现第4节申请创建、查询、编辑、重新提交、审批、本人审批历史、撤回和取消接口；审批退回可同时登记零至多条隐患。批准、重提均检查所有未关闭关联隐患。无参数动作也拒绝客户端附加状态或身份字段。
+
+不实现 start/suspend/resume/complete/terminate、第5节隐患接口、第6节工作台统计，也不实现前端。关联隐患通过申请详情只读返回；带隐患退回的申请须等待后续整改复查模块关闭隐患后才能重提。

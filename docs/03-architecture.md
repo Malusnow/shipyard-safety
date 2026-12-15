@@ -227,3 +227,13 @@ PermitCreatePage 渲染 PermitForm 并传入 onSubmit；Form 校验后调用回�
 ## 8. 实现取舍
 
 保持 9 张表；无完整暂停历史、申请快照、整改期限、动态权限配置。JWT 为短期访问 token，不新增刷新 token 表；前端使用 sessionStorage 保存 token（教学简化，存在 XSS 风险），不使用持久化 localStorage；密码修改不承诺撤销所有已签发 token，过期前仍可能有效。生产级会话撤销及实际安全合规不属于本期。具体接口契约见下一份文档。
+
+## 9. 申请与审批后端实现（2026-12-15）
+
+`permits` 模块包含申请 Controller、本人审批历史 Controller、PermitsService、PermitsRepository、DTO 和明确的响应类型。审批仍作为申请业务动作，不拆分审批 Service 或通用工作流。
+
+`hazards` 本阶段仅注册并导出 HazardsRepository，负责关联隐患读取、未关闭隐患锁定检查及审批隐患插入，不注册任何隐患 Controller 或闭环业务 Service。审批事务由 PermitsService 组织。UsersModule 导出已有 UsersRepository；BasicDataModule 导出两个 Repository 并补充基础数据行锁查询，供创建申请协调并发。
+
+写事务先锁当前用户并复核身份，再锁申请、隐患；新申请按用户、类别、地点顺序加锁。申请状态直接取锁定读结果，避免事务内先前身份查询建立的普通读快照导致读取旧状态；名称子查询不额外锁定申请人和基础数据。数据库 CHECK、外键和触发器继续保证底层完整性，不引入额外表或通用 Repository。
+
+本阶段停止在申请与审批：含撤回、取消及审批隐患登记，不实现作业执行、巡查、整改、复查、统计和前端。具体验证情况见 progress.md。

@@ -90,6 +90,14 @@ export class WorkTypesRepository {
     );
     return row ? this.mapItem(row) : null;
   }
+  async lockById(id: number, connection: PoolConnection) {
+    const [row] = await this.execute<ItemRow[]>(
+      'SELECT * FROM work_types WHERE id = ? FOR UPDATE',
+      [id],
+      connection,
+    );
+    return row;
+  }
   async create(dto: CreateWorkTypesDto, connection: PoolConnection) {
     const result = await this.execute<ResultSetHeader>(
       'INSERT INTO work_types (name, description, status, created_at, updated_at) VALUES (?, ?, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())',

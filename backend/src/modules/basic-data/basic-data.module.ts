@@ -9,6 +9,7 @@ import { WorkLocationsService } from './work-locations.service';
 import { WorkLocationsRepository } from './work-locations.repository';
 @Module({
   imports: [DatabaseModule, AuthModule],
+  exports: [WorkTypesRepository, WorkLocationsRepository],
   controllers: [WorkTypesController, WorkLocationsController],
   providers: [
     WorkTypesService,

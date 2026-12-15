@@ -1,0 +1,133 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseFilters,
+  UseGuards,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
+import { ApiExceptionFilter } from '../../common/filters/api-exception.filter';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import type { AuthenticatedRequest } from '../auth/auth.types';
+import { PermitsService } from './permits.service';
+import {
+  ApprovePermitDto,
+  CreatePermitDto,
+  EditPermitDto,
+  EmptyPermitActionDto,
+  PermitIdParams,
+  PermitQuery,
+} from './dto/permits.dto';
+@Controller('permits')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@UseFilters(ApiExceptionFilter)
+@UsePipes(
+  new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+    exceptionFactory: () => new BadRequestException('请求参数不合法'),
+  }),
+)
+@Roles('WORKER', 'APPROVER', 'SAFETY_MANAGER')
+export class PermitsController {
+  constructor(private readonly service: PermitsService) {}
+  @Get() async list(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: PermitQuery,
+  ) {
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.list(req.user, query),
+    };
+  }
+  @Get(':id') async detail(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+  ) {
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.detail(req.user, params.id),
+    };
+  }
+  @Post() @Roles('WORKER') async create(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: CreatePermitDto,
+  ) {
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.create(req.user.id, dto),
+    };
+  }
+  @Patch(':id') @Roles('WORKER') async edit(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: EditPermitDto,
+  ) {
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.edit(req.user.id, params.id, dto),
+    };
+  }
+  @Post(':id/approve') @HttpCode(200) @Roles('APPROVER') async approve(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: ApprovePermitDto,
+  ) {
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.approve(req.user.id, params.id, dto),
+    };
+  }
+  @Post(':id/resubmit') @HttpCode(200) @Roles('WORKER') async resubmit(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: EmptyPermitActionDto,
+  ) {
+    void dto;
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.resubmit(req.user.id, params.id),
+    };
+  }
+  @Post(':id/withdraw') @HttpCode(200) @Roles('WORKER') async withdraw(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: EmptyPermitActionDto,
+  ) {
+    void dto;
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.withdraw(req.user.id, params.id),
+    };
+  }
+  @Post(':id/cancel') @HttpCode(200) @Roles('WORKER') async cancel(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: EmptyPermitActionDto,
+  ) {
+    void dto;
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.cancel(req.user.id, params.id),
+    };
+  }
+}

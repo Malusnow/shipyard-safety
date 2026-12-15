@@ -1,3 +1,4 @@
+import { PermitsModule } from './modules/permits/permits.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
@@ -19,6 +20,7 @@ import { UsersModule } from './modules/users/users.module';
     AuthModule,
     UsersModule,
     BasicDataModule,
+    PermitsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
