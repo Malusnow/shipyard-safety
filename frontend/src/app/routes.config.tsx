@@ -21,16 +21,30 @@ import { HomePage } from '../features/auth/pages/HomePage';
 import type { CurrentUser } from '../features/auth/types';
 import { PagePlaceholder } from '../shared/components/PagePlaceholder';
 
-interface AppRoute {
+type RoleCode = CurrentUser['roleCode'];
+
+interface PageRoute {
+  kind: 'page';
   path: string;
   title: string;
   component: ComponentType<{ title: string }>;
-  roles: CurrentUser['roleCode'][];
+  roles: RoleCode[];
+  activeMenuByRole?: Partial<Record<RoleCode, string>>;
   hidden?: boolean;
   icon?: ReactNode;
 }
 
-const allRoles: CurrentUser['roleCode'][] = [
+interface MenuGroup {
+  kind: 'group';
+  key: string;
+  title: string;
+  icon?: ReactNode;
+  children: PageRoute[];
+}
+
+type AppRoute = PageRoute | MenuGroup;
+
+const allRoles: RoleCode[] = [
   'WORKER',
   'APPROVER',
   'SAFETY_MANAGER',
@@ -39,6 +53,7 @@ const allRoles: CurrentUser['roleCode'][] = [
 
 export const appRoutes: AppRoute[] = [
   {
+    kind: 'page',
     path: '/dashboard',
     title: '工作台',
     icon: <DashboardOutlined />,
@@ -46,6 +61,7 @@ export const appRoutes: AppRoute[] = [
     roles: allRoles,
   },
   {
+    kind: 'page',
     path: '/profile',
     title: '个人中心',
     component: PagePlaceholder,
@@ -53,20 +69,31 @@ export const appRoutes: AppRoute[] = [
     hidden: true,
   },
   {
-    path: '/permits/mine',
+    kind: 'group',
+    key: 'menu:permit-application',
+    title: '作业申请',
     icon: <FileTextOutlined />,
-    title: '我的申请',
-    component: PagePlaceholder,
-    roles: ['WORKER'],
+    children: [
+      {
+        kind: 'page',
+        path: '/permits/mine',
+        icon: <FileTextOutlined />,
+        title: '我的申请',
+        component: PagePlaceholder,
+        roles: ['WORKER'],
+      },
+      {
+        kind: 'page',
+        path: '/permits/create',
+        icon: <PlusCircleOutlined />,
+        title: '新建申请',
+        component: PagePlaceholder,
+        roles: ['WORKER'],
+      },
+    ],
   },
   {
-    path: '/permits/create',
-    icon: <PlusCircleOutlined />,
-    title: '新建申请',
-    component: PagePlaceholder,
-    roles: ['WORKER'],
-  },
-  {
+    kind: 'page',
     path: '/hazards/tasks',
     icon: <ToolOutlined />,
     title: '我的整改',
@@ -74,20 +101,31 @@ export const appRoutes: AppRoute[] = [
     roles: ['WORKER'],
   },
   {
-    path: '/permits/pending',
+    kind: 'group',
+    key: 'menu:permit-approval',
+    title: '作业审批',
     icon: <AuditOutlined />,
-    title: '待审批',
-    component: PagePlaceholder,
-    roles: ['APPROVER'],
+    children: [
+      {
+        kind: 'page',
+        path: '/permits/pending',
+        icon: <AuditOutlined />,
+        title: '待审批',
+        component: PagePlaceholder,
+        roles: ['APPROVER'],
+      },
+      {
+        kind: 'page',
+        path: '/permits/approvals',
+        icon: <HistoryOutlined />,
+        title: '审批历史',
+        component: PagePlaceholder,
+        roles: ['APPROVER'],
+      },
+    ],
   },
   {
-    path: '/permits/approvals',
-    icon: <HistoryOutlined />,
-    title: '审批历史',
-    component: PagePlaceholder,
-    roles: ['APPROVER'],
-  },
-  {
+    kind: 'page',
     path: '/permits/monitor',
     icon: <MonitorOutlined />,
     title: '作业监管',
@@ -95,34 +133,55 @@ export const appRoutes: AppRoute[] = [
     roles: ['SAFETY_MANAGER'],
   },
   {
-    path: '/hazards',
+    kind: 'group',
+    key: 'menu:hazard-management',
+    title: '隐患治理',
     icon: <WarningOutlined />,
-    title: '隐患管理',
-    component: PagePlaceholder,
-    roles: ['SAFETY_MANAGER'],
+    children: [
+      {
+        kind: 'page',
+        path: '/hazards',
+        icon: <WarningOutlined />,
+        title: '隐患管理',
+        component: PagePlaceholder,
+        roles: ['SAFETY_MANAGER'],
+      },
+      {
+        kind: 'page',
+        path: '/hazards/review',
+        icon: <CheckCircleOutlined />,
+        title: '整改复查',
+        component: PagePlaceholder,
+        roles: ['SAFETY_MANAGER'],
+      },
+    ],
   },
   {
-    path: '/hazards/review',
-    icon: <CheckCircleOutlined />,
-    title: '整改复查',
-    component: PagePlaceholder,
-    roles: ['SAFETY_MANAGER'],
-  },
-  {
-    path: '/basic-data/types',
+    kind: 'group',
+    key: 'menu:basic-data',
+    title: '基础数据',
     icon: <TagsOutlined />,
-    title: '作业类别',
-    component: PagePlaceholder,
-    roles: ['SAFETY_MANAGER'],
+    children: [
+      {
+        kind: 'page',
+        path: '/basic-data/types',
+        icon: <TagsOutlined />,
+        title: '作业类别',
+        component: PagePlaceholder,
+        roles: ['SAFETY_MANAGER'],
+      },
+      {
+        kind: 'page',
+        path: '/basic-data/locations',
+        icon: <EnvironmentOutlined />,
+        title: '作业地点',
+        component: PagePlaceholder,
+        roles: ['SAFETY_MANAGER'],
+      },
+    ],
   },
   {
-    path: '/basic-data/locations',
-    icon: <EnvironmentOutlined />,
-    title: '作业地点',
-    component: PagePlaceholder,
-    roles: ['SAFETY_MANAGER'],
-  },
-  {
+    kind: 'page',
     path: '/statistics',
     icon: <BarChartOutlined />,
     title: '统计分析',
@@ -130,6 +189,7 @@ export const appRoutes: AppRoute[] = [
     roles: ['SAFETY_MANAGER'],
   },
   {
+    kind: 'page',
     path: '/users',
     icon: <TeamOutlined />,
     title: '用户管理',
@@ -137,6 +197,7 @@ export const appRoutes: AppRoute[] = [
     roles: ['ADMIN'],
   },
   {
+    kind: 'page',
     path: '/roles',
     icon: <SafetyCertificateOutlined />,
     title: '角色查看',
@@ -144,17 +205,33 @@ export const appRoutes: AppRoute[] = [
     roles: ['ADMIN'],
   },
   {
+    kind: 'page',
     path: '/permits/:id',
     title: '作业详情',
     component: PagePlaceholder,
     roles: ['WORKER', 'APPROVER', 'SAFETY_MANAGER'],
+    activeMenuByRole: {
+      WORKER: '/permits/mine',
+      APPROVER: '/permits/pending',
+      SAFETY_MANAGER: '/permits/monitor',
+    },
     hidden: true,
   },
   {
+    kind: 'page',
     path: '/hazards/:id',
     title: '隐患详情',
     component: PagePlaceholder,
     roles: ['WORKER', 'APPROVER', 'SAFETY_MANAGER'],
+    activeMenuByRole: {
+      WORKER: '/hazards/tasks',
+      APPROVER: '/permits/approvals',
+      SAFETY_MANAGER: '/hazards',
+    },
     hidden: true,
   },
 ];
+
+export const pageRoutes: PageRoute[] = appRoutes.flatMap((route) =>
+  route.kind === 'group' ? route.children : [route],
+);

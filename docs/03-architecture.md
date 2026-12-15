@@ -88,21 +88,127 @@ feature 内按需要划分 pages、components、api、hooks、types，不强制�
 
 ## 5. 公共布局、角色菜单与路由
 
-当前采用前端统一的 `app/routes.config.tsx`，每项声明路径、页面组件、菜单名称、允许角色及可选的 `hidden`。Router 注册全部配置路由，Sidebar 按当前用户角色过滤同一配置，RequireRole 使用对应配置的角色列表校验页面访问；无权限的菜单隐藏，直接访问已注册但无权限的页面显示 403。隐藏路由不显示于侧边栏，仍进行角色校验。当前不新增、不调用后端 `/auth/menus` 接口，不使用后端 ROLE_MENUS 或前端 pageRegistry；此前需求及接口设计中的服务端菜单描述以本节当前方案为准。
+### 5.1 现状与本次范围
 
-统一 MainLayout + Header + Sidebar + Outlet。RequireAuth 通过 `/auth/me` 获取最新用户并由 TanStack Query 缓存，通过 Outlet context 传给 MainLayout；MainLayout 读取该用户并向下级 Outlet 继续传递，供 RequireRole 和页面使用，不重复发起用户查询。MainLayout 通过 props 向 Header 传递姓名、角色和折叠、退出回调，向 Sidebar 传递角色与折叠状态。折叠状态由 MainLayout 的 useState 管理；菜单选中项直接根据当前路径推导。依赖方向为 Router → MainLayout、路由配置，Sidebar → 路由配置，路由配置 → 页面组件；页面组件不反向依赖 Router 或布局。
+当前代码采用前端统一的 `app/routes.config.tsx`，Router 注册全部配置路由，Sidebar 按当前角色过滤同一配置，RequireRole 使用对应配置的角色列表校验页面访问。菜单现已支持独立一级菜单与包含二级页面的分组。保留全部现有 URL、页面组件、叶子路由角色权限、登录与 403 机制，不修改后端接口和数据库。
 
-登录成功缓存返回的用户并保存 token，进入工作台；刷新时通过 `/auth/me` 恢复身份后渲染受保护路由。退出或受保护请求返回 401 时取消查询、清除 token 和 Query 缓存；登录接口的 401 仅显示登录错误。前端角色校验只控制页面与交互，后端每次请求仍根据数据库中的最新角色和启用状态授权，不依赖前端配置。
+PRD 第 2.4、2.10 节及 API 文档的 `/auth/menus` 仍描述服务端菜单，与现有实现存在差异。沿用本节既有决策：不新增、不调用 `/auth/menus`，不使用后端 ROLE_MENUS 或前端 pageRegistry；本次仅记录差异，不修改其他设计文档的接口契约。
 
-| 角色 | 可见菜单（路径） |
+### 5.2 四种角色的完整菜单
+
+表中“→”表示一级分组下的二级菜单；分组自身无页面、无 URL。未标注分组的项目为独立一级菜单，顺序即展示顺序。
+
+| 角色 | 侧边栏菜单结构 |
 |---|---|
-| 全部 | 工作台 `/dashboard`；个人中心 `/profile`（Header 入口） |
-| WORKER | 我的申请 `/permits/mine`；新建申请 `/permits/create`；我的整改 `/hazards/tasks` |
-| APPROVER | 待审批 `/permits/pending`；审批历史 `/permits/approvals` |
-| SAFETY_MANAGER | 作业监管 `/permits/monitor`；隐患管理 `/hazards`；整改复查 `/hazards/review`；类别 `/basic-data/types`；地点 `/basic-data/locations`；统计 `/statistics` |
-| ADMIN | 用户管理 `/users`；角色查看 `/roles` |
+| WORKER（作业人员） | 工作台 `/dashboard`；作业申请 → 我的申请 `/permits/mine`、新建申请 `/permits/create`；我的整改 `/hazards/tasks` |
+| APPROVER（审批员） | 工作台 `/dashboard`；作业审批 → 待审批 `/permits/pending`、审批历史 `/permits/approvals` |
+| SAFETY_MANAGER（安全管理员） | 工作台 `/dashboard`；作业监管 `/permits/monitor`；隐患治理 → 隐患管理 `/hazards`、整改复查 `/hazards/review`；基础数据 → 作业类别 `/basic-data/types`、作业地点 `/basic-data/locations`；统计分析 `/statistics` |
+| ADMIN（系统管理员） | 工作台 `/dashboard`；用户管理 `/users`；角色查看 `/roles` |
 
-业务角色共享隐藏详情路由 `/permits/:id`、`/hazards/:id`，访问具体记录仍由后端授权。不同场景列表复用 PermitTable、HazardTable，页面独立负责查询参数与操作；详情复用基本信息和历史组件，审批/整改/复查使用独立表单，避免一个组件承载所有角色逻辑。
+全部角色的个人中心 `/profile` 保留 Header 入口，不出现在侧边栏。业务角色 WORKER、APPROVER、SAFETY_MANAGER 继续共享隐藏详情路由 `/permits/:id`、`/hazards/:id`；ADMIN 不增加业务权限。菜单分组只组织已有页面，不增加历史整改等当前未配置的页面。
+
+### 5.3 统一配置数据结构
+
+采用页面项与分组项的判别联合；仅顶层允许分组，`children` 只能包含页面项，从类型上限定两级。页面项沿用现有字段并增加 `kind`，隐藏详情页可声明按角色区分的 `activeMenuByRole`。分组不声明路径、组件或角色，权限完全取自页面项，避免重复维护。
+
+```tsx
+type RoleCode = CurrentUser['roleCode'];
+
+interface PageRoute {
+  kind: 'page';
+  path: string;
+  title: string;
+  component: ComponentType<{ title: string }>;
+  roles: RoleCode[];
+  hidden?: boolean;
+  icon?: ReactNode;
+  activeMenuByRole?: Partial<Record<RoleCode, string>>;
+}
+
+interface MenuGroup {
+  kind: 'group';
+  key: string; // 使用 menu: 前缀，与页面路径区分
+  title: string;
+  icon?: ReactNode;
+  children: PageRoute[];
+}
+
+type AppRoute = PageRoute | MenuGroup;
+
+export const appRoutes: AppRoute[] = [
+  {
+    kind: 'page', path: '/dashboard', title: '工作台',
+    component: HomePage, roles: allRoles,
+  },
+  {
+    kind: 'group', key: 'menu:basic-data', title: '基础数据',
+    children: [
+      {
+        kind: 'page', path: '/basic-data/types', title: '作业类别',
+        component: PagePlaceholder, roles: ['SAFETY_MANAGER'],
+      },
+      {
+        kind: 'page', path: '/basic-data/locations', title: '作业地点',
+        component: PagePlaceholder, roles: ['SAFETY_MANAGER'],
+      },
+    ],
+  },
+  {
+    kind: 'page', path: '/permits/:id', title: '作业详情',
+    component: PagePlaceholder,
+    roles: ['WORKER', 'APPROVER', 'SAFETY_MANAGER'], hidden: true,
+    activeMenuByRole: {
+      WORKER: '/permits/mine',
+      APPROVER: '/permits/pending',
+      SAFETY_MANAGER: '/permits/monitor',
+    },
+  },
+  // 其余页面和分组按 5.2 节配置，原有页面组件及 roles 不变。
+];
+```
+
+其他分组 key 分别为 `menu:permit-application`、`menu:permit-approval`、`menu:hazard-management`。ADMIN 已实现的用户管理和角色查看保留为独立一级菜单，不增加系统管理分组。页面路径作为叶子菜单 key；分组 key 仅用于展开收起，不参与导航。
+
+隐藏路由菜单归属统一在同一配置声明：
+
+| 隐藏路由 | WORKER | APPROVER | SAFETY_MANAGER | ADMIN |
+|---|---|---|---|---|
+| `/permits/:id` | `/permits/mine` | `/permits/pending` | `/permits/monitor` | 无权限 |
+| `/hazards/:id` | `/hazards/tasks` | `/permits/approvals` | `/hazards` | 无权限 |
+| `/profile` | 不选中菜单 | 不选中菜单 | 不选中菜单 | 不选中菜单 |
+
+详情归属是固定的导航定位，不代表业务状态或访问来源；例如从审批历史进入作业详情仍选中“待审批”。不引入来源参数、导航历史状态或重复角色判断。归属只在目标菜单对当前角色可见时生效，不改变详情页权限。
+
+### 5.4 路由注册、权限过滤与菜单生成的数据流
+
+1. `routes.config.tsx` 声明全部页面及两级菜单组织，是页面注册、菜单组织与页面角色权限的唯一配置来源。
+2. 从 `appRoutes` 通过一次 `flatMap` 提取页面：独立页面直接保留，分组取 `children`。结果 `pageRoutes` 是派生数据，不单独维护；不递归。
+3. Router 遍历全部 `pageRoutes` 注册原路径，每个页面继续由 `RequireRole roles={roles}` 包裹。不能按当前角色过滤路由注册，否则越权直达会丢失现有 403 行为。分组不生成 Route，也不增加 URL 层级。
+4. Sidebar 从 `appRoutes` 生成 Ant Design `Menu.items`：独立页面检查 `!hidden && roles.includes(role)`；分组对 children 做相同过滤，过滤后为空则移除分组。分组生成带 `children` 的原生 SubMenu 项，不使用 `type: 'group'` 的静态分组标题。
+5. URL 定位使用 React Router `matchRoutes` 对全部 `pageRoutes` 做完整路径匹配，沿用静态路径优先于动态路径的规则，避免 `/permits/create`、`/hazards/review` 等被详情模式误匹配。普通可见页面以自身 path 选中；隐藏页读取当前角色的 `activeMenuByRole`。无权限、无归属或归属不可见时 `selectedKeys=[]`，不使用字符串前缀猜测菜单。
+6. 从过滤后的两级菜单查找选中项所属分组，得到当前分组 key。首次加载、刷新、URL 切换及角色变化时展开该分组；用户仍可手动收起当前分组。使用原生 `selectedKeys`、`openKeys`、`onOpenChange` 控制选中和展开；仅在 Sidebar 使用 React State 保存用户展开操作，不将可推导的选中项存入状态。
+7. MainLayout 保留原有 Sider 折叠状态。Sidebar 折叠时交由 Ant Design 呈现子菜单浮层，避免将内联展开 key 强制灌入浮层；恢复展开时还原用户展开项，并展开当前 URL 所属分组。展开 key 仅保留当前可见分组，不跨角色残留。
+
+统一 MainLayout + Header + Sidebar + Outlet。RequireAuth 通过 `/auth/me` 获取最新用户并由 TanStack Query 缓存，通过 Outlet context 传给 MainLayout；MainLayout 读取该用户并向下级 Outlet 继续传递，供 RequireRole 和页面使用，不重复发起用户查询。MainLayout 通过 props 向 Header 传递姓名、角色和折叠、退出回调，向 Sidebar 传递角色与折叠状态。依赖方向为 Router → MainLayout、路由配置，Sidebar → 路由配置，路由配置 → 页面组件；页面组件不反向依赖 Router 或布局。
+
+登录成功缓存返回的用户并保存 token，进入工作台；刷新时通过 `/auth/me` 恢复身份后渲染受保护路由。退出或受保护请求返回 401 时取消查询、清除 token 和 Query 缓存；登录接口的 401 仅显示登录错误。前端角色校验只控制页面与交互，后端每次请求仍根据数据库中的最新角色和启用状态授权，不依赖前端配置。访问具体记录仍由后端校验归属。
+
+不同场景列表复用 PermitTable、HazardTable，页面独立负责查询参数与操作；详情复用基本信息和历史组件，审批/整改/复查使用独立表单，避免一个组件承载所有角色逻辑。
+
+### 5.5 实现文件与验证范围
+
+| 文件 | 本次职责 |
+|---|---|
+| `docs/03-architecture.md` | 同步菜单结构、配置类型、数据流和实现边界 |
+| `frontend/src/app/routes.config.tsx` | 新增页面/分组联合类型、重组菜单、声明隐藏页归属，导出派生 pageRoutes |
+| `frontend/src/app/router.tsx` | 改为遍历 pageRoutes，保留 RequireAuth、RequireRole 及原有路由行为 |
+| `frontend/src/layouts/Sidebar.tsx` | 生成原生二级 Menu，过滤权限与空组，实现 URL 定位和展开收起 |
+
+不新增通用递归菜单工具、自定义 Hook、全局状态、依赖、菜单接口或数据库结构；RequireAuth、RequireRole、MainLayout、Header 及页面组件无需修改。
+
+已通过前端类型检查及构建（`npm run build`）、lint（`npm run lint`）和 `git diff --check`。临时脚本对比修改前后全部 17 个页面的路径、标题、组件、角色及 hidden 配置，确认保持不变；使用真实 React Router 匹配和模拟 React State 检查四种角色菜单、空组过滤、静态与动态路径匹配、隐藏详情及个人中心定位、手动收起和折叠恢复逻辑。脚本未引入项目依赖或测试框架。
+
+尚未进行浏览器端交互验收：需进一步检查原生子菜单浮层、刷新/前进后退、真实折叠动画及越权直达 403 的完整页面行为。构建通过，但 Vite 仍提示产物 chunk 超过 500 kB；本次未扩展到代码拆分。
 
 ## 6. 数据流示例：提交作业申请
 

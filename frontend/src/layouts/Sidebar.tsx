@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Layout, Menu } from 'antd';
-import { useLocation, useNavigate } from 'react-router';
-import { appRoutes } from '../app/routes.config';
+import type { MenuProps } from 'antd';
+import { matchRoutes, useLocation, useNavigate } from 'react-router';
+import { appRoutes, pageRoutes } from '../app/routes.config';
 import type { CurrentUser } from '../features/auth/types';
 
 interface SidebarProps {
@@ -11,9 +13,67 @@ interface SidebarProps {
 export function Sidebar({ role, collapsed }: SidebarProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const menuRoutes = appRoutes.filter(
-    (route) => !route.hidden && route.roles.includes(role),
-  );
+  const items: NonNullable<MenuProps['items']> = [];
+  const visiblePaths: string[] = [];
+  const groups: { key: string; paths: string[] }[] = [];
+
+  for (const route of appRoutes) {
+    if (route.kind === 'group') {
+      const children = route.children.filter(
+        (child) => !child.hidden && child.roles.includes(role),
+      );
+      if (children.length === 0) continue;
+      const paths = children.map((child) => child.path);
+      visiblePaths.push(...paths);
+      groups.push({ key: route.key, paths });
+      items.push({
+        key: route.key,
+        label: route.title,
+        icon: route.icon,
+        children: children.map((child) => ({
+          key: child.path,
+          label: child.title,
+          icon: child.icon,
+        })),
+      });
+    } else if (!route.hidden && route.roles.includes(role)) {
+      visiblePaths.push(route.path);
+      items.push({ key: route.path, label: route.title, icon: route.icon });
+    }
+  }
+
+  const matchedRoute = matchRoutes(pageRoutes, pathname)?.[0].route;
+  const activePath = matchedRoute?.roles.includes(role)
+    ? matchedRoute.hidden
+      ? matchedRoute.activeMenuByRole?.[role]
+      : matchedRoute.path
+    : undefined;
+  const selectedKeys = activePath && visiblePaths.includes(activePath)
+    ? [activePath]
+    : [];
+  const activeGroup = groups.find((group) => group.paths.includes(selectedKeys[0]));
+  const [expansion, setExpansion] = useState({
+    pathname,
+    role,
+    collapsed,
+    keys: activeGroup ? [activeGroup.key] : [],
+  });
+
+  // URL、角色或折叠状态变化时恢复定位；同一页面允许用户手动收起。
+  let openKeys = expansion.keys;
+  if (
+    expansion.pathname !== pathname ||
+    expansion.role !== role ||
+    expansion.collapsed !== collapsed
+  ) {
+    openKeys = expansion.role === role
+      ? expansion.keys.filter((key) => groups.some((group) => group.key === key))
+      : [];
+    if (activeGroup && !openKeys.includes(activeGroup.key)) {
+      openKeys = [...openKeys, activeGroup.key];
+    }
+    setExpansion({ pathname, role, collapsed, keys: openKeys });
+  }
 
   return (
     <Layout.Sider
@@ -27,14 +87,12 @@ export function Sidebar({ role, collapsed }: SidebarProps) {
       <nav aria-label="业务菜单">
         <Menu
           mode="inline"
-          selectedKeys={menuRoutes
-            .filter((route) => route.path === pathname)
-            .map((route) => route.path)}
-          items={menuRoutes.map((route) => ({
-            key: route.path,
-            label: route.title,
-            icon: route.icon,
-          }))}
+          selectedKeys={selectedKeys}
+          openKeys={collapsed ? undefined : openKeys}
+          onOpenChange={(keys) => {
+            if (!collapsed) setExpansion({ pathname, role, collapsed, keys });
+          }}
+          items={items}
           onClick={({ key }) => void navigate(key)}
         />
       </nav>

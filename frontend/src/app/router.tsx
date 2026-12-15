@@ -3,7 +3,7 @@ import { RequireAuth } from '../features/auth/components/RequireAuth';
 import { RequireRole } from '../features/auth/components/RequireRole';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { MainLayout } from '../layouts/MainLayout';
-import { appRoutes } from './routes.config';
+import { pageRoutes } from './routes.config';
 
 export function AppRouter() {
   return (
@@ -12,7 +12,7 @@ export function AppRouter() {
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireAuth />}>
           <Route element={<MainLayout />}>
-            {appRoutes.map(({ path, title, component: Page, roles }) => (
+            {pageRoutes.map(({ path, title, component: Page, roles }) => (
               <Route
                 key={path}
                 path={path}
