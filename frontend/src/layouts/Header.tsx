@@ -27,6 +27,7 @@ export function Header({
     <Layout.Header className="dashboard-header">
       <div className="dashboard-brand">
         <Button
+          className="sidebar-toggle"
           type="text"
           icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
           aria-label={collapsed ? '展开侧边栏' : '折叠侧边栏'}

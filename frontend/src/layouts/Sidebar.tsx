@@ -33,6 +33,7 @@ export function Sidebar({ role, collapsed }: SidebarProps) {
           items={menuRoutes.map((route) => ({
             key: route.path,
             label: route.title,
+            icon: route.icon,
           }))}
           onClick={({ key }) => void navigate(key)}
         />

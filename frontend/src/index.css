@@ -79,7 +79,7 @@ body {
 .dashboard .dashboard-header {
   height: auto;
   min-height: 72px;
-  padding: 16px 32px;
+  padding: 16px 32px 16px 0;
   background: #fff;
   border-bottom: 1px solid #e4e7ec;
   display: flex;
@@ -91,9 +91,16 @@ body {
 .dashboard-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   font-size: 18px;
   font-weight: 600;
+}
+.dashboard-brand .sidebar-toggle {
+  width: 32px;
+  height: 32px;
+  margin-inline: 16px;
+  flex-shrink: 0;
+  padding-inline: 0;
 }
 .dashboard-brand .anticon {
   color: #175cd3;
@@ -137,7 +144,7 @@ body {
     padding: 24px;
   }
   .dashboard .dashboard-header {
-    padding: 16px;
+    padding: 16px 16px 16px 0;
     flex-wrap: wrap;
   }
   .dashboard-brand {
