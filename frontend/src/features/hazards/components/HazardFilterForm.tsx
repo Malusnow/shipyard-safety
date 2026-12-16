@@ -5,11 +5,13 @@ import type { HazardParams } from '../types';
 type Filters = Omit<HazardParams, 'page' | 'pageSize' | 'scope'>;
 export function HazardFilterForm({
   defaultStatus,
+  filters,
   fixedStatus,
   onSearch,
   onReset,
 }: {
   defaultStatus?: HazardParams['status'];
+  filters?: Filters;
   fixedStatus?: HazardParams['status'];
   onSearch: (values: Filters) => void;
   onReset: () => void;
@@ -21,7 +23,7 @@ export function HazardFilterForm({
       form={form}
       layout="inline"
       style={{ gap: 12 }}
-      initialValues={{ status: defaultStatus }}
+      initialValues={filters ?? { status: defaultStatus }}
       onFinish={onSearch}
     >
       <Form.Item name="keyword" label="标题">

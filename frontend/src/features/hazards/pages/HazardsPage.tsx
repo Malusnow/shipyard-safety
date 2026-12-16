@@ -1,21 +1,59 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { Card, Space, Typography } from 'antd';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
+import { hazardStatuses } from '../hazard-status';
 import { HazardFilterForm } from '../components/HazardFilterForm';
 import { HazardTable } from '../components/HazardTable';
 import { useHazardsQuery } from '../hooks/useHazardsQuery';
 import type { HazardParams } from '../types';
 export function HazardsPage({ title }: { title: string }) {
   const navigate = useNavigate();
-  const defaults: HazardParams = { page: 1, pageSize: 20 };
-  const [params, setParams] = useState<HazardParams>(defaults);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawStatus = searchParams.get('status');
+  const status = Object.keys(hazardStatuses).find(
+    (value) => value === rawStatus,
+  ) as HazardParams['status'];
+  const params: HazardParams = {
+    page: Number(searchParams.get('page')) || 1,
+    pageSize: Number(searchParams.get('pageSize')) || 20,
+    status,
+    keyword: searchParams.get('keyword') || undefined,
+    severity:
+      searchParams.get('severity') === 'GENERAL'
+        ? 'GENERAL'
+        : searchParams.get('severity') === 'MAJOR'
+          ? 'MAJOR'
+          : undefined,
+    locationId: Number(searchParams.get('locationId')) || undefined,
+    permitId: Number(searchParams.get('permitId')) || undefined,
+  };
+  useEffect(() => {
+    if (rawStatus !== null && !status) {
+      setSearchParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete('status');
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [rawStatus, status, setSearchParams]);
+  function setParams(next: HazardParams) {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(next)) {
+      if (value !== undefined) search.set(key, String(value));
+    }
+    setSearchParams(search);
+  }
   const query = useHazardsQuery(params);
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Typography.Title level={2}>{title}</Typography.Title>
       <Card>
         <HazardFilterForm
-          defaultStatus={defaults.status}
+          key={searchParams.toString()}
+          filters={params}
           onSearch={(values) =>
             setParams({
               ...values,
@@ -24,7 +62,7 @@ export function HazardsPage({ title }: { title: string }) {
               pageSize: params.pageSize,
             })
           }
-          onReset={() => setParams({ ...defaults, pageSize: params.pageSize })}
+          onReset={() => setParams({ page: 1, pageSize: params.pageSize })}
         />
       </Card>
       <Card>

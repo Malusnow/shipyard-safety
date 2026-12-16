@@ -30,7 +30,7 @@ import { WorkTypesPage } from '../features/basic-data/pages/WorkTypesPage';
 import { WorkLocationsPage } from '../features/basic-data/pages/WorkLocationsPage';
 import { UsersPage } from '../features/users/pages/UsersPage';
 import { RolesPage } from '../features/users/pages/RolesPage';
-import { HomePage } from '../features/auth/pages/HomePage';
+import { DashboardPage } from '../features/dashboard/pages/DashboardPage';
 import type { CurrentUser } from '../features/auth/types';
 import { PagePlaceholder } from '../shared/components/PagePlaceholder';
 
@@ -70,7 +70,7 @@ export const appRoutes: AppRoute[] = [
     path: '/dashboard',
     title: '工作台',
     icon: <DashboardOutlined />,
-    component: HomePage,
+    component: DashboardPage,
     roles: allRoles,
   },
   {
