@@ -1,3 +1,4 @@
+import { HazardReviewPage } from '../features/hazards/pages/HazardReviewPage';
 import { HazardsPage } from '../features/hazards/pages/HazardsPage';
 import { MyRectificationTasksPage } from '../features/hazards/pages/MyRectificationTasksPage';
 import { HazardDetailPage } from '../features/hazards/pages/HazardDetailPage';
@@ -162,7 +163,7 @@ export const appRoutes: AppRoute[] = [
         path: '/hazards/review',
         icon: <CheckCircleOutlined />,
         title: '整改复查',
-        component: PagePlaceholder,
+        component: HazardReviewPage,
         roles: ['SAFETY_MANAGER'],
       },
     ],

@@ -45,3 +45,12 @@ export interface HazardDetail {
     } | null;
   }[];
 }
+
+export interface RectificationInput {
+  content: string;
+}
+export interface ReinspectionInput {
+  rectificationId: number;
+  result: 'PASSED' | 'FAILED';
+  opinion: string;
+}

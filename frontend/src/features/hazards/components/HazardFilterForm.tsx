@@ -5,10 +5,12 @@ import type { HazardParams } from '../types';
 type Filters = Omit<HazardParams, 'page' | 'pageSize' | 'scope'>;
 export function HazardFilterForm({
   defaultStatus,
+  fixedStatus,
   onSearch,
   onReset,
 }: {
   defaultStatus?: HazardParams['status'];
+  fixedStatus?: HazardParams['status'];
   onSearch: (values: Filters) => void;
   onReset: () => void;
 }) {
@@ -25,17 +27,19 @@ export function HazardFilterForm({
       <Form.Item name="keyword" label="标题">
         <Input maxLength={100} allowClear placeholder="搜索隐患标题" />
       </Form.Item>
-      <Form.Item name="status" label="状态">
-        <Select
-          allowClear
-          placeholder="全部"
-          style={{ width: 130 }}
-          options={Object.entries(hazardStatuses).map(([value, label]) => ({
-            value,
-            label,
-          }))}
-        />
-      </Form.Item>
+      {!fixedStatus && (
+        <Form.Item name="status" label="状态">
+          <Select
+            allowClear
+            placeholder="全部"
+            style={{ width: 130 }}
+            options={Object.entries(hazardStatuses).map(([value, label]) => ({
+              value,
+              label,
+            }))}
+          />
+        </Form.Item>
+      )}
       <Form.Item name="severity" label="等级">
         <Select
           allowClear

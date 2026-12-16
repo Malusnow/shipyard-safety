@@ -50,9 +50,14 @@ export function Sidebar({ role, collapsed }: SidebarProps) {
   const permitSource = matchedRoute?.path === '/permits/:id' && sourceRoute?.path.startsWith('/permits/')
     ? sourceRoute.path
     : undefined;
+  const hazardSource: unknown = state?.hazardFrom;
+  const hazardMenu = matchedRoute?.path === '/hazards/:id' &&
+    typeof hazardSource === 'string' &&
+    ['/hazards', '/hazards/review', '/hazards/tasks'].includes(hazardSource) &&
+    visiblePaths.includes(hazardSource) ? hazardSource : undefined;
   const activePath = matchedRoute?.roles.includes(role)
     ? matchedRoute.hidden
-      ? permitSource ?? matchedRoute.activeMenuByRole?.[role]
+      ? hazardMenu ?? permitSource ?? matchedRoute.activeMenuByRole?.[role]
       : matchedRoute.path
     : undefined;
   const selectedKeys = activePath && visiblePaths.includes(activePath)

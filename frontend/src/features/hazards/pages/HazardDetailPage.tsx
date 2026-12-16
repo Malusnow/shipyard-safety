@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Flex, Result, Space, Spin, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Card,
+  Flex,
+  Result,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+} from 'antd';
 import { useIsFetching } from '@tanstack/react-query';
 import {
   useLocation,
@@ -16,27 +26,51 @@ import { HazardInfo } from '../components/HazardInfo';
 import { HazardHistory } from '../components/HazardHistory';
 import { HazardAssignmentModal } from '../components/HazardAssignmentModal';
 import { hazardStatuses } from '../hazard-status';
+import { HazardRectificationModal } from '../components/HazardRectificationModal';
+import { HazardReinspectionModal } from '../components/HazardReinspectionModal';
+import { useHazardRectificationMutation } from '../hooks/useHazardRectificationMutation';
+import { useHazardReinspectionMutation } from '../hooks/useHazardReinspectionMutation';
+import type { HazardDetail } from '../types';
 export function HazardDetailPage() {
   const id = Number(useParams().id);
   const user = useOutletContext<CurrentUser>();
   const token = useAuthStore((s) => s.token);
   const navigate = useNavigate();
   const location = useLocation();
-  const [action, setAction] = useState<'assign' | 'reassign' | null>(null);
+  const [action, setAction] = useState<
+    | { type: 'assign' | 'reassign' }
+    | { type: 'rectify' }
+    | {
+        type: 'reinspect';
+        rectification: HazardDetail['attempts'][number]['rectification'];
+      }
+    | null
+  >(null);
   const query = useHazardDetailQuery(id);
   const mutation = useHazardAssignmentMutation(
     id,
     query.data?.hazard.permitId,
     () => setAction(null),
   );
+  const rectificationMutation = useHazardRectificationMutation(
+    id,
+    query.data?.hazard.permitId,
+    () => setAction(null),
+  );
+  const reinspectionMutation = useHazardReinspectionMutation(
+    id,
+    query.data?.hazard.permitId,
+    () => setAction(null),
+  );
+  const submitting =
+    mutation.isPending ||
+    rectificationMutation.isPending ||
+    reinspectionMutation.isPending;
   const hazardsFetching = useIsFetching({ queryKey: ['hazards', token] });
   const permitFetching = useIsFetching({
     queryKey: ['permits', token, 'detail', query.data?.hazard.permitId],
   });
-  const busy =
-    mutation.isPending ||
-    hazardsFetching > 0 ||
-    permitFetching > 0;
+  const busy = submitting || hazardsFetching > 0 || permitFetching > 0;
   const source: unknown = location.state?.hazardFrom;
   const permitSource: unknown = location.state?.permitFrom;
   const defaultBack =
@@ -47,7 +81,11 @@ export function HazardDetailPage() {
         : '/permits/approvals';
   const permitBack =
     query.data && source === `/permits/${query.data.hazard.permitId}`;
-  const back = permitBack ? source : defaultBack;
+  const back = permitBack
+    ? source
+    : user.roleCode === 'SAFETY_MANAGER' && source === '/hazards/review'
+      ? source
+      : defaultBack;
   const backButton = (
     <Button
       onClick={() =>
@@ -87,6 +125,7 @@ export function HazardDetailPage() {
       : h.status === 'PENDING_RECTIFICATION' && h.assigneeId !== null
         ? 'reassign'
         : null;
+  const latestAttempt = query.data.attempts.at(-1);
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Flex justify="space-between" align="center" wrap gap={16}>
@@ -97,7 +136,7 @@ export function HazardDetailPage() {
           <Tag>{hazardStatuses[h.status]}</Tag>
           <Button
             loading={query.isFetching}
-            disabled={mutation.isPending}
+            disabled={submitting}
             onClick={() => void query.refetch()}
           >
             刷新
@@ -111,12 +150,45 @@ export function HazardDetailPage() {
           disabled={busy}
           onClick={() => {
             mutation.reset();
-            setAction(availableAction);
+            setAction({ type: availableAction });
           }}
         >
           {availableAction === 'assign' ? '首次分配' : '重新分配'}
         </Button>
       )}
+      {user.roleCode === 'WORKER' &&
+        h.assigneeId === user.id &&
+        h.status === 'PENDING_RECTIFICATION' && (
+          <Button
+            type="primary"
+            disabled={busy}
+            onClick={() => {
+              rectificationMutation.reset();
+              setAction({ type: 'rectify' });
+            }}
+          >
+            提交整改
+          </Button>
+        )}
+      {user.roleCode === 'SAFETY_MANAGER' &&
+        h.status === 'PENDING_REINSPECTION' &&
+        latestAttempt &&
+        !latestAttempt.reinspection && (
+          <Button
+            type="primary"
+            disabled={busy}
+            onClick={() => {
+              reinspectionMutation.reset();
+              // 固定本次展示的整改记录，后台刷新不能替换待提交的轮次。
+              setAction({
+                type: 'reinspect',
+                rectification: latestAttempt.rectification,
+              });
+            }}
+          >
+            提交复查
+          </Button>
+        )}
       {query.isError && <Alert type="error" title={query.error.message} />}
       <Card title="隐患信息与分配信息">
         <HazardInfo data={query.data} />
@@ -124,15 +196,36 @@ export function HazardDetailPage() {
       <Card title="整改复查历史">
         <HazardHistory attempts={query.data.attempts} />
       </Card>
-      {action && (
+      {action && (action.type === 'assign' || action.type === 'reassign') && (
         <HazardAssignmentModal
           hazard={h}
-          action={action}
+          action={action.type}
           pending={busy}
           error={mutation.error}
           onCancel={() => setAction(null)}
           onSubmit={(assigneeId) => {
-            if (!busy) mutation.mutate({ action, assigneeId });
+            if (!busy) mutation.mutate({ action: action.type, assigneeId });
+          }}
+        />
+      )}
+      {action?.type === 'rectify' && (
+        <HazardRectificationModal
+          pending={busy}
+          error={rectificationMutation.error}
+          onCancel={() => setAction(null)}
+          onSubmit={(input) => {
+            if (!busy) rectificationMutation.mutate(input);
+          }}
+        />
+      )}
+      {action?.type === 'reinspect' && (
+        <HazardReinspectionModal
+          rectification={action.rectification}
+          pending={busy}
+          error={reinspectionMutation.error}
+          onCancel={() => setAction(null)}
+          onSubmit={(input) => {
+            if (!busy) reinspectionMutation.mutate(input);
           }}
         />
       )}

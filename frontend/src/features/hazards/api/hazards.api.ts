@@ -1,7 +1,14 @@
 import { request } from '../../../shared/api/request';
 import type { ApiResponse } from '../../../shared/types/api';
 import type { PageResult } from '../../permits/types';
-import type { Assignee, Hazard, HazardDetail, HazardParams } from '../types';
+import type {
+  Assignee,
+  Hazard,
+  HazardDetail,
+  HazardParams,
+  RectificationInput,
+  ReinspectionInput,
+} from '../types';
 export async function getHazards(params: HazardParams, signal: AbortSignal) {
   return (
     await request.get<ApiResponse<PageResult<Hazard>>>('/hazards', {
@@ -36,5 +43,31 @@ export async function assignHazard(
     await request.post<ApiResponse<Hazard>>(`/hazards/${id}/${action}`, {
       assigneeId,
     })
+  ).data.data;
+}
+
+export async function submitRectification(
+  id: number,
+  input: RectificationInput,
+) {
+  return (
+    await request.post<
+      ApiResponse<{
+        hazard: Hazard;
+        rectification: HazardDetail['attempts'][number]['rectification'];
+      }>
+    >(`/hazards/${id}/rectifications`, input)
+  ).data.data;
+}
+export async function submitReinspection(id: number, input: ReinspectionInput) {
+  return (
+    await request.post<
+      ApiResponse<{
+        hazard: Hazard;
+        reinspection: NonNullable<
+          HazardDetail['attempts'][number]['reinspection']
+        >;
+      }>
+    >(`/hazards/${id}/reinspections`, input)
   ).data.data;
 }
