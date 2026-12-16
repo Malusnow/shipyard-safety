@@ -1,3 +1,9 @@
+import { PermitDetailPage } from '../features/permits/pages/PermitDetailPage';
+import { PermitMonitorPage } from '../features/permits/pages/PermitMonitorPage';
+import { MyApprovalsPage } from '../features/permits/pages/MyApprovalsPage';
+import { PendingPermitsPage } from '../features/permits/pages/PendingPermitsPage';
+import { PermitCreatePage } from '../features/permits/pages/PermitCreatePage';
+import { MyPermitsPage } from '../features/permits/pages/MyPermitsPage';
 import type { ComponentType, ReactNode } from 'react';
 import {
   DashboardOutlined,
@@ -81,7 +87,7 @@ export const appRoutes: AppRoute[] = [
         path: '/permits/mine',
         icon: <FileTextOutlined />,
         title: '我的申请',
-        component: PagePlaceholder,
+        component: MyPermitsPage,
         roles: ['WORKER'],
       },
       {
@@ -89,7 +95,7 @@ export const appRoutes: AppRoute[] = [
         path: '/permits/create',
         icon: <PlusCircleOutlined />,
         title: '新建申请',
-        component: PagePlaceholder,
+        component: PermitCreatePage,
         roles: ['WORKER'],
       },
     ],
@@ -113,7 +119,7 @@ export const appRoutes: AppRoute[] = [
         path: '/permits/pending',
         icon: <AuditOutlined />,
         title: '待审批',
-        component: PagePlaceholder,
+        component: PendingPermitsPage,
         roles: ['APPROVER'],
       },
       {
@@ -121,7 +127,7 @@ export const appRoutes: AppRoute[] = [
         path: '/permits/approvals',
         icon: <HistoryOutlined />,
         title: '审批历史',
-        component: PagePlaceholder,
+        component: MyApprovalsPage,
         roles: ['APPROVER'],
       },
     ],
@@ -131,7 +137,7 @@ export const appRoutes: AppRoute[] = [
     path: '/permits/monitor',
     icon: <MonitorOutlined />,
     title: '作业监管',
-    component: PagePlaceholder,
+    component: PermitMonitorPage,
     roles: ['SAFETY_MANAGER'],
   },
   {
@@ -210,7 +216,7 @@ export const appRoutes: AppRoute[] = [
     kind: 'page',
     path: '/permits/:id',
     title: '作业详情',
-    component: PagePlaceholder,
+    component: PermitDetailPage,
     roles: ['WORKER', 'APPROVER', 'SAFETY_MANAGER'],
     activeMenuByRole: {
       WORKER: '/permits/mine',

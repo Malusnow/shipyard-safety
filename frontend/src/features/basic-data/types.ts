@@ -29,3 +29,8 @@ export interface UpdateBasicItemInput {
   description?: string | null;
   status?: 0 | 1;
 }
+
+export interface BasicOption {
+  id: number;
+  name: string;
+}

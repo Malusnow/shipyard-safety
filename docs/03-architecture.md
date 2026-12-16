@@ -177,7 +177,7 @@ export const appRoutes: AppRoute[] = [
 | `/hazards/:id` | `/hazards/tasks` | `/permits/approvals` | `/hazards` | 无权限 |
 | `/profile` | 不选中菜单 | 不选中菜单 | 不选中菜单 | 不选中菜单 |
 
-详情归属是固定的导航定位，不代表业务状态或访问来源；例如从审批历史进入作业详情仍选中“待审批”。不引入来源参数、导航历史状态或重复角色判断。归属只在目标菜单对当前角色可见时生效，不改变详情页权限。
+申请详情优先使用 React Router location state 的 `permitFrom` 保留进入来源（本人申请、新建、待审批、审批历史、全厂列表）。Sidebar 仅在来源为当前角色可见的申请菜单时采用；详情返回入口也限制在当前角色对应的来源页面。刷新和前进后退沿用浏览器路由 state，不增加全局状态。直接访问或来源不适用时按上表的默认归属定位；隐患详情仍使用原默认规则。导航来源不改变详情数据权限。
 
 ### 5.4 路由注册、权限过滤与菜单生成的数据流
 
@@ -185,7 +185,7 @@ export const appRoutes: AppRoute[] = [
 2. 从 `appRoutes` 通过一次 `flatMap` 提取页面：独立页面直接保留，分组取 `children`。结果 `pageRoutes` 是派生数据，不单独维护；不递归。
 3. Router 遍历全部 `pageRoutes` 注册原路径，每个页面继续由 `RequireRole roles={roles}` 包裹。不能按当前角色过滤路由注册，否则越权直达会丢失现有 403 行为。分组不生成 Route，也不增加 URL 层级。
 4. Sidebar 从 `appRoutes` 生成 Ant Design `Menu.items`：独立页面检查 `!hidden && roles.includes(role)`；分组对 children 做相同过滤，过滤后为空则移除分组。分组生成带 `children` 的原生 SubMenu 项，不使用 `type: 'group'` 的静态分组标题。
-5. URL 定位使用 React Router `matchRoutes` 对全部 `pageRoutes` 做完整路径匹配，沿用静态路径优先于动态路径的规则，避免 `/permits/create`、`/hazards/review` 等被详情模式误匹配。普通可见页面以自身 path 选中；隐藏页读取当前角色的 `activeMenuByRole`。无权限、无归属或归属不可见时 `selectedKeys=[]`，不使用字符串前缀猜测菜单。
+5. URL 定位使用 React Router `matchRoutes` 对全部 `pageRoutes` 做完整路径匹配，沿用静态路径优先于动态路径的规则，避免 `/permits/create`、`/hazards/review` 等被详情模式误匹配。普通可见页面以自身 path 选中；隐藏申请详情优先读取可用的 `permitFrom`，否则读取当前角色的 `activeMenuByRole`。无权限、无归属或归属不可见时 `selectedKeys=[]`，不使用字符串前缀猜测菜单。
 6. 从过滤后的两级菜单查找选中项所属分组，得到当前分组 key。首次加载、刷新、URL 切换及角色变化时展开该分组；用户仍可手动收起当前分组。使用原生 `selectedKeys`、`openKeys`、`onOpenChange` 控制选中和展开；仅在 Sidebar 使用 React State 保存用户展开操作，不将可推导的选中项存入状态。
 7. MainLayout 保留原有 Sider 折叠状态。Sidebar 折叠时交由 Ant Design 呈现子菜单浮层，避免将内联展开 key 强制灌入浮层；恢复展开时还原用户展开项，并展开当前 URL 所属分组。展开 key 仅保留当前可见分组，不跨角色残留。
 
@@ -237,3 +237,18 @@ PermitCreatePage 渲染 PermitForm 并传入 onSubmit；Form 校验后调用回�
 写事务先锁当前用户并复核身份，再锁申请、隐患；新申请按用户、类别、地点顺序加锁。申请状态直接取锁定读结果，避免事务内先前身份查询建立的普通读快照导致读取旧状态；名称子查询不额外锁定申请人和基础数据。数据库 CHECK、外键和触发器继续保证底层完整性，不引入额外表或通用 Repository。
 
 本阶段停止在申请与审批：含撤回、取消及审批隐患登记，不实现作业执行、巡查、整改、复查、统计和前端。具体验证情况见 progress.md。
+
+
+## 10. 申请与审批前端（2026-12-15）
+
+- `features/permits/` 按既有用户管理、基础数据管理方式组织：六个 Page 编排场景；查询 Hook 管理申请列表、详情和本人审批历史；申请 mutation Hook 管理新建、编辑、撤回、取消及重提，审批使用独立 mutation Hook。表单与表格配置独立，不引入通用工作流或 CRUD 抽象。
+- 三个申请列表共用 PermitFilterForm、PermitTable 与 permit-columns；待审批固定 PENDING。本人的审批历史按审批记录分页，单独使用 ApprovalFilterForm 和 approval-columns。安全管理员的作业监管入口本阶段仅实现全厂申请只读查询。
+- 三种业务角色共用 PermitDetailPage、PermitInfo、ApprovalHistory 和 PermitHazards。后端决定数据范围，审批员非待审批详情只展示返回的本人审批记录。关联隐患仅在申请详情展示当前信息及状态，不连接尚未实现的隐患详情或闭环接口。
+- PermitForm 共用新建与编辑字段，编辑由 PermitEditModal 承载，类别地点只读、只提交变化字段；编辑保存不自动重提。ApprovalForm 内通过 Form.List 登记零至多条隐患；退回切换为批准时卸载隐患输入区并由 Form 保留内容，不校验隐藏字段；批准请求显式仅发送 result、opinion，切回退回恢复原输入。
+- 全部时间固定按 Asia/Shanghai 输入及展示，Day.js 使用既有 utc/timezone 插件；传输 ISO UTC，精确到秒。没有草稿、附件、申请快照或额外状态管理。
+- Query key 为 `['permits', token, 'list', params]`、`['permits', token, 'detail', id]`、`['approvals', token, params]`；启用选项由 basic-data 模块的 options API/查询 Hook 提供，使用现有资源 key 前缀。所有查询传入 AbortSignal，不自动重试；用户身份沿用 Outlet context。
+- 写成功失效会话内申请列表及详情；审批另失效本人审批历史，不乐观推进状态。不将 Permit 动作响应作为完整详情写缓存。403刷新身份，409/404刷新申请数据，401沿用公共请求层；写回调在异步刷新前后核对当前 Token。
+- 完整调用链：筛选/分页 → Page 参数 → Query Hook → 模块 API → 公共 Axios → 既有 Controller → Service → Repository → MySQL → 响应解包 → Query 缓存 → 页面；表单/确认框 → mutation Hook → 同一后端链 → 缓存失效 → 详情刷新、关闭编辑弹窗或新建跳转。
+- 修改现有 routes.config 注册实际页面、Sidebar 读取导航来源，以及 basic-data 选项请求与 Hook；不修改 Router、认证流程、后端、数据库和接口契约。不接入工作台统计或后续执行、巡查、整改、复查动作。
+
+验证与未验证事项见 progress.md 的申请与审批前端实施记录。

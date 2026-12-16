@@ -2,6 +2,7 @@ import { request } from '../../../shared/api/request';
 import type { ApiResponse } from '../../../shared/types/api';
 import type {
   BasicItem,
+  BasicOption,
   BasicDataParams,
   BasicDataResult,
   CreateBasicItemInput,
@@ -74,5 +75,15 @@ export async function deleteWorkLocation(id: number) {
   const response = await request.delete<ApiResponse<null>>(
     `/work-locations/${id}`,
   );
+  return response.data.data;
+}
+
+export async function getWorkTypeOptions(signal: AbortSignal) {
+  const response = await request.get<ApiResponse<BasicOption[]>>('/work-types/options', { signal });
+  return response.data.data;
+}
+
+export async function getWorkLocationOptions(signal: AbortSignal) {
+  const response = await request.get<ApiResponse<BasicOption[]>>('/work-locations/options', { signal });
   return response.data.data;
 }

@@ -11,7 +11,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ role, collapsed }: SidebarProps) {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const navigate = useNavigate();
   const items: NonNullable<MenuProps['items']> = [];
   const visiblePaths: string[] = [];
@@ -43,9 +43,16 @@ export function Sidebar({ role, collapsed }: SidebarProps) {
   }
 
   const matchedRoute = matchRoutes(pageRoutes, pathname)?.[0].route;
+  const source: unknown = state?.permitFrom;
+  const sourceRoute = typeof source === 'string'
+    ? pageRoutes.find((route) => route.path === source && !route.hidden && route.roles.includes(role))
+    : undefined;
+  const permitSource = matchedRoute?.path === '/permits/:id' && sourceRoute?.path.startsWith('/permits/')
+    ? sourceRoute.path
+    : undefined;
   const activePath = matchedRoute?.roles.includes(role)
     ? matchedRoute.hidden
-      ? matchedRoute.activeMenuByRole?.[role]
+      ? permitSource ?? matchedRoute.activeMenuByRole?.[role]
       : matchedRoute.path
     : undefined;
   const selectedKeys = activePath && visiblePaths.includes(activePath)
