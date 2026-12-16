@@ -1,3 +1,5 @@
+import { ApiExceptionFilter } from '../../common/filters/api-exception.filter';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import {
   BadRequestException,
   Body,
@@ -5,6 +7,7 @@ import {
   Get,
   HttpCode,
   Post,
+  Patch,
   Req,
   UseFilters,
   UseGuards,
@@ -28,6 +31,26 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   me(@Req() request: AuthenticatedRequest) {
     return { code: 'OK', message: '成功', data: request.user };
+  }
+
+  // 修改当前登录用户的个人密码
+  @Patch('password')
+  @UseGuards(JwtAuthGuard)
+  @UseFilters(ApiExceptionFilter)
+  @UsePipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      exceptionFactory: () => new BadRequestException('请求参数不合法'),
+    }),
+  )
+  async changePassword(
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    await this.auth.changePassword(request.user.id, dto);
+    return { code: 'OK', message: '成功', data: null };
   }
 
   // 处理账号登录

@@ -51,6 +51,15 @@ User={id,employeeNo,realName,roleId,roleCode,roleName,status,createdAt,updatedAt
 
 登录查询工号及角色、验证 bcrypt 哈希和启用状态；JWT sub 为用户 ID，1 小时有效期。密码至少8字符且 UTF-8 不超过72字节（bcrypt 限制）；初始 admin 由本地脚本使用 bcrypt 生成哈希后初始化，禁止明文默认密码。退出登录由前端清除凭据及缓存，不提供虚假的服务端撤销接口。登录限速，不区分工号不存在与密码错误。
 
+个人密码修改：`PATCH /auth/password`，严格接收 `{oldPassword,newPassword}`，目标用户仅取鉴权身份，拒绝额外字段（包括用户 ID）。四种角色均可使用；新旧密码输入沿用登录/用户管理的非空白、至少8字符、UTF-8最多72字节规则，不裁剪密码；新密码与原密码不得完全相同。成功返回 HTTP 200、`{"code":"OK","message":"成功","data":null}`。
+
+事务内先 `SELECT ... FOR UPDATE` 锁定本人 users 行并复核启用状态，以最新哈希验证原密码；验证通过后使用 bcryptjs、cost=12 生成新哈希，更新 password_hash/updated_at 并提交。与管理员重置密码、停用使用同一用户行锁协调；同一原密码的并发修改只有先完成者成功（新密码不同于原密码）。异常整体回滚，死锁/锁等待超时返回409/CONFLICT，不自动重试。
+
+业务校验失败返回400：原密码错误为 `OLD_PASSWORD_INCORRECT`（当前密码错误），新旧密码相同为 `PASSWORD_UNCHANGED`（新密码不能与当前密码相同）；两者均不触发前端退出。DTO不合法为400/VALIDATION_ERROR，身份无效、用户不存在或已停用为401/UNAUTHORIZED。密码及哈希不进入响应或日志。
+
+修改后保持当前登录，不签发新Token、不撤销已有Token，其他已签发JWT继续有效至过期；后续登录使用新密码。确认新密码仅由前端校验，不提交后端。个人中心复用现有 `/auth/me` 认证数据，通过 Outlet context 展示只读姓名、工号、角色、状态和创建时间，不新增个人信息接口或重复查询。
+
+
 禁止删除用户、停用或降级最后一个启用 ADMIN，禁止管理员自行停用或改变自身角色。存在未终结本人作业或待整改/待复查责任任务时，不允许停用或改变对应作业人员角色；锁定用户及相关记录完成检查，避免并发破坏规则。rectifiers 仅返回启用 WORKER 的必要字段。
 
 用户列表 keyword 最长50字符，按工号或姓名包含匹配，`%`、`_` 视为普通字符；角色列表按 ID 升序返回。创建账号默认启用，工号不可修改；空 PATCH、显式 null、未知字段及非整数 ID/分页参数均拒绝。

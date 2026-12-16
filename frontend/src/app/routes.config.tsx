@@ -1,3 +1,4 @@
+import { ProfilePage } from '../features/auth/pages/ProfilePage';
 import { HazardReviewPage } from '../features/hazards/pages/HazardReviewPage';
 import { HazardsPage } from '../features/hazards/pages/HazardsPage';
 import { MyRectificationTasksPage } from '../features/hazards/pages/MyRectificationTasksPage';
@@ -76,7 +77,7 @@ export const appRoutes: AppRoute[] = [
     kind: 'page',
     path: '/profile',
     title: '个人中心',
-    component: PagePlaceholder,
+    component: ProfilePage,
     roles: allRoles,
     hidden: true,
   },

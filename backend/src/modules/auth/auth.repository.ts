@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { RowDataPacket } from 'mysql2';
+import type { PoolConnection } from 'mysql2/promise';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { DatabaseService } from '../../database/database.service';
 import type { CurrentUser, RoleCode } from './auth.types';
 
@@ -15,6 +16,12 @@ interface UserRow extends RowDataPacket {
   updated_at: Date;
 }
 
+interface PasswordAccountRow extends RowDataPacket {
+  id: number;
+  status: number;
+  password_hash: string;
+}
+
 interface LoginUserRow extends UserRow {
   password_hash: string;
 }
@@ -27,6 +34,26 @@ const USER_ROLES_JOIN = 'FROM users u JOIN roles r ON r.id = u.role_id';
 @Injectable()
 export class AuthRepository {
   constructor(private readonly database: DatabaseService) {}
+
+  // 使用同一事务连接锁定账号并更新个人密码
+  async lockAccount(id: number, connection: PoolConnection) {
+    const [rows] = await connection.execute<PasswordAccountRow[]>(
+      'SELECT id, status, password_hash FROM users WHERE id = ? FOR UPDATE',
+      [id],
+    );
+    return rows[0];
+  }
+
+  async updatePassword(
+    id: number,
+    passwordHash: string,
+    connection: PoolConnection,
+  ) {
+    await connection.execute<ResultSetHeader>(
+      'UPDATE users SET password_hash = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?',
+      [passwordHash, id],
+    );
+  }
 
   // 查询登录账号与当前用户信息
   async findByEmployeeNo(employeeNo: string) {

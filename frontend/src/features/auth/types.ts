@@ -20,3 +20,8 @@ export interface LoginResult {
   expiresIn: number;
   user: CurrentUser;
 }
+
+export interface ChangePasswordInput {
+  oldPassword: string;
+  newPassword: string;
+}
