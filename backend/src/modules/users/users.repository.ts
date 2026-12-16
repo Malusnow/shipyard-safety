@@ -151,6 +151,40 @@ export class UsersRepository {
     return permits.length > 0 || hazards.length > 0;
   }
 
+  // 按姓名或工号分页查询启用作业人员的精简信息
+  async assignees(query: { page: number; pageSize: number; keyword?: string }) {
+    const values: (string | number)[] = [];
+    let where = " WHERE u.status=1 AND r.code='WORKER'";
+    if (query.keyword !== undefined) {
+      const keyword = `%${query.keyword.replace(/[!%_]/g, '!$&')}%`;
+      where +=
+        " AND (u.real_name LIKE ? ESCAPE '!' OR u.employee_no LIKE ? ESCAPE '!')";
+      values.push(keyword, keyword);
+    }
+    const from = ' FROM users u JOIN roles r ON r.id=u.role_id';
+    const [count] = await this.execute<CountRow[]>(
+      'SELECT COUNT(*) AS total' + from + where,
+      values,
+    );
+    const rows = await this.execute<UserRow[]>(
+      'SELECT u.id,u.real_name,u.employee_no' +
+        from +
+        where +
+        ' ORDER BY u.employee_no,u.id LIMIT ? OFFSET ?',
+      [...values, query.pageSize, (query.page - 1) * query.pageSize],
+    );
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        realName: row.real_name,
+        employeeNo: row.employee_no,
+      })),
+      total: count.total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
   // 写入用户账号及维护信息
   async create(
     dto: CreateUserDto,

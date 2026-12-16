@@ -272,3 +272,12 @@ PermitsDataModule 只注册并导出 PermitsRepository，供 PermitsModule 和 H
 - usePermitExecutionMutation 和 usePermitPatrolMutation 通过 permits API 与 permit-patrol API 使用公共 Axios。成功失效当前 token 下 permits 列表与详情，再关闭弹窗；不乐观更新，不把部分动作响应覆盖完整详情。403 刷新身份，409/404 刷新作业，401 复用统一请求层；异步回调沿用 token 核对。请求及必要刷新期间禁用写操作，失败保留表单。
 - 服务端状态属于 TanStack Query；身份来自 Outlet context；当前弹窗与操作属于 React State，输入属于 Ant Design Form。不增加全局状态或通用工作流。监管列表仅额外展示实际起止时间，所有写操作在详情进行。
 - Permit 查询保留 lastControlBy，补充 nullable lastControlByName/lastControlByEmployeeNo，界面显示姓名（工号）。普通查询 LEFT JOIN users；锁定查询用现有标量子查询方式取管控人字段，保留原作业锁范围。无记录时两字段为 null，不增加数据库字段或独立接口。
+
+
+## 隐患管理后端（2026-12-16）
+
+扩展既有 hazards Controller/DTO/Service/Repository：列表、详情、人员选项、首次分配和重新分配。Controller 使用现有 JWT/Roles Guard、严格 DTO 和异常过滤器；Service 组织权限、历史可见范围及事务；Repository 实现参数化 SQL、分页、锁定读和数据映射。UsersRepository 新增仅返回启用作业人员姓名、工号和ID的分页方法，用户管理接口仍仅 ADMIN 可用。
+
+复用现有 UsersModule、PermitsDataModule、DatabaseService.transaction，无新模块、依赖或通用工作流。写入依次锁定用户、作业、隐患，校验最新身份、状态及当前责任人。首次与重新分配共用必要内部逻辑，调用入口独立；同人重分配不写入。详情从授权隐患取得作业上下文，读取允许的整改复查历史，不调用完整 permits 详情造成重复查询。普通读不加写锁。
+
+已有审批和巡查登记保持原调用链；共享隐患映射补齐人员姓名和工号。本阶段不修改前端，不实现整改提交、复查写入或增加数据库结构。

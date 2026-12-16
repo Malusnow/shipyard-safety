@@ -93,3 +93,146 @@ describe('HazardsService patrol', () => {
     expect(permits.control).not.toHaveBeenCalled();
   });
 });
+
+describe('HazardsService management', () => {
+  const connection = {};
+  const database = {
+    transaction: jest.fn((work: (c: object) => Promise<unknown>) =>
+      work(connection),
+    ),
+  };
+  const users = { lockUsers: jest.fn(), findById: jest.fn() };
+  const permits = { lock: jest.fn() };
+  const hazards = {
+    permitId: jest.fn(),
+    lock: jest.fn(),
+    assign: jest.fn(),
+    current: jest.fn(),
+    accessible: jest.fn(),
+    attempts: jest.fn(),
+    list: jest.fn(),
+  };
+  const service = new HazardsService(
+    database as unknown as DatabaseService,
+    users as unknown as UsersRepository,
+    permits as unknown as PermitsRepository,
+    hazards as unknown as HazardsRepository,
+  );
+  const user = {
+    id: 2,
+    roleCode: 'WORKER' as const,
+    employeeNo: 'W2',
+    realName: '人员',
+    roleId: 1,
+    roleName: '作业人员',
+    status: 1,
+    createdAt: '',
+    updatedAt: '',
+  };
+  beforeEach(() => {
+    jest.resetAllMocks();
+    database.transaction.mockImplementation((work) => work(connection));
+    users.findById.mockImplementation((id: number) =>
+      Promise.resolve(
+        id === 1
+          ? { status: 1, roleCode: 'SAFETY_MANAGER' }
+          : { status: 1, roleCode: 'WORKER' },
+      ),
+    );
+    hazards.permitId.mockResolvedValue(3);
+    hazards.lock.mockResolvedValue({ status: 'UNASSIGNED', assignee_id: null });
+    hazards.current.mockResolvedValue({ id: 4 });
+  });
+  it('locks users before permit and hazard, and writes on the same connection', async () => {
+    await service.assign(1, 4, 2);
+    expect(users.lockUsers).toHaveBeenCalledWith([1, 2], connection);
+    expect(users.lockUsers.mock.invocationCallOrder[0]).toBeLessThan(
+      permits.lock.mock.invocationCallOrder[0],
+    );
+    expect(permits.lock.mock.invocationCallOrder[0]).toBeLessThan(
+      hazards.lock.mock.invocationCallOrder[0],
+    );
+    expect(hazards.assign).toHaveBeenCalledWith(4, 2, 1, connection);
+  });
+  it('refuses an already assigned first assignment', async () => {
+    hazards.lock.mockResolvedValue({
+      status: 'PENDING_RECTIFICATION',
+      assignee_id: 2,
+    });
+    await expect(service.assign(1, 4, 2)).rejects.toThrow('隐患已分配，请刷新');
+    expect(hazards.assign).not.toHaveBeenCalled();
+  });
+  it('keeps assignment metadata for the current assignee', async () => {
+    hazards.lock.mockResolvedValue({
+      status: 'PENDING_RECTIFICATION',
+      assignee_id: 2,
+    });
+    await expect(service.assign(1, 4, 2, true)).resolves.toEqual({ id: 4 });
+    expect(hazards.assign).not.toHaveBeenCalled();
+  });
+  it.each(['UNASSIGNED', 'PENDING_REINSPECTION', 'CLOSED'])(
+    'refuses reassigning %s',
+    async (status) => {
+      hazards.lock.mockResolvedValue({ status, assignee_id: 2 });
+      await expect(service.assign(1, 4, 3, true)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(hazards.assign).not.toHaveBeenCalled();
+    },
+  );
+  it.each([
+    null,
+    { status: 0, roleCode: 'WORKER' },
+    { status: 1, roleCode: 'APPROVER' },
+  ])('refuses unavailable assignee %j', async (target) => {
+    users.findById
+      .mockResolvedValueOnce({ status: 1, roleCode: 'SAFETY_MANAGER' })
+      .mockResolvedValueOnce(target);
+    await expect(service.assign(1, 4, 2)).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(permits.lock).not.toHaveBeenCalled();
+  });
+  it('limits a former rectifier to own attempts', async () => {
+    hazards.accessible.mockResolvedValue({
+      hazard: { id: 4, permitId: 3, assigneeId: 5 },
+      applicantId: 6,
+      permitStatus: 'TERMINATED',
+    });
+    await service.detail(user, 4);
+    expect(hazards.attempts).toHaveBeenCalledWith(4, 2);
+  });
+  it.each(['owner', 'current', 'manager', 'approver'])(
+    'returns full history to %s',
+    async (kind) => {
+      hazards.accessible.mockResolvedValue({
+        hazard: { id: 4, permitId: 3, assigneeId: kind === 'current' ? 2 : 5 },
+        applicantId: kind === 'owner' ? 2 : 6,
+        permitStatus: 'RETURNED',
+      });
+      const roleCode =
+        kind === 'manager'
+          ? ('SAFETY_MANAGER' as const)
+          : kind === 'approver'
+            ? ('APPROVER' as const)
+            : ('WORKER' as const);
+      await service.detail({ ...user, roleCode }, 4);
+      expect(hazards.attempts).toHaveBeenCalledWith(4, undefined);
+    },
+  );
+  it('does not query history for inaccessible details', async () => {
+    hazards.accessible.mockResolvedValue(null);
+    await expect(service.detail(user, 4)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(hazards.attempts).not.toHaveBeenCalled();
+  });
+  it('rejects non-worker scopes', () => {
+    expect(() =>
+      service.list(
+        { ...user, roleCode: 'SAFETY_MANAGER' },
+        { page: 1, pageSize: 20, scope: 'assigned' },
+      ),
+    ).toThrow('scope 仅作业人员可用');
+  });
+});

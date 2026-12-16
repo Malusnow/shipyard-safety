@@ -132,14 +132,16 @@ W 列表及完整详情仅本人申请；非本人整改任务只通过隐患详
 
 ## 5. 隐患闭环
 
-Hazard={id,permitId,permitTitle,locationId,locationName,reporterId,reporterName,assigneeId,assigneeName,assignedBy,title,description,source,severity,status,createdAt,assignedAt,closedAt,updatedAt}；permitId、permitTitle 非空，其余可空字段使用 null。Rectification={id,hazardId,rectifierId,rectifierName,content,createdAt}；Reinspection={id,rectificationId,inspectorId,inspectorName,result,opinion,createdAt}。
+Hazard={id,permitId,permitTitle,locationId,locationName,reporterId,reporterName,reporterEmployeeNo,assigneeId,assigneeName,assigneeEmployeeNo,assignedBy,assignedByName,assignedByEmployeeNo,title,description,source,severity,status,createdAt,assignedAt,closedAt,updatedAt}；permitId、permitTitle 非空，其余可空字段使用 null。Rectification={id,hazardId,rectifierId,rectifierName,rectifierEmployeeNo,content,createdAt}；Reinspection={id,rectificationId,inspectorId,inspectorName,inspectorEmployeeNo,result,opinion,createdAt}。
 
 | 方法与路径 | 权限 | 请求 | data |
 |---|---|---|---|
 | GET /hazards | W,A,S | page,pageSize,keyword?,status?,severity?,permitId?,locationId?,scope? | Page<Hazard> |
 | GET /hazards/:id | W,A,S | — | {hazard,attempts:[{rectification,reinspection:null或对象}],permitContext:{ id,title,locationName,status }} |
 | POST /hazards | S | HazardInput | {hazard,permit:Permit} |
+| GET /hazards/assignees | S | page,pageSize,keyword?（姓名或工号） | Page<{id,realName,employeeNo}> |
 | POST /hazards/:id/assign | S | assigneeId | Hazard |
+| POST /hazards/:id/reassign | S | assigneeId | Hazard |
 | POST /hazards/:id/rectifications | W | content | {hazard,rectification} |
 | POST /hazards/:id/reinspections | S | rectificationId,result,opinion | {hazard,reinspection} |
 
@@ -149,8 +151,8 @@ W 可读本人申请关联隐患及本人当前/历史整改任务，scope=assig
 
 | 动作 | 前置条件 | 写入 |
 |---|---|---|
-| 分配 | UNASSIGNED；责任人启用且为 W | 更新 assigneeId、assignedBy、assignedAt，转 PENDING_RECTIFICATION |
-| 重新分配 | PENDING_RECTIFICATION；同上 | 更新责任人及分配信息，历史不覆盖 |
+| 首次分配 assign | UNASSIGNED 且无责任人；责任人启用且为 W | 更新 assigneeId、assignedBy、assignedAt，转 PENDING_RECTIFICATION |
+| 重新分配 reassign | PENDING_RECTIFICATION 且已有责任人；责任人启用且为 W | 更新责任人及分配信息，整改复查历史不覆盖；选择当前责任人不更新 |
 | 整改提交 | PENDING_RECTIFICATION，当前责任人 | INSERT rectifications；转 PENDING_REINSPECTION |
 | 复查通过 | PENDING_REINSPECTION；指定 ID 为最新未复查整改 | INSERT reinspection_records；CLOSED，写 closedAt |
 | 复查失败 | 同上 | INSERT reinspection_records；转 PENDING_RECTIFICATION，closedAt 保持 null |
@@ -194,3 +196,16 @@ Overview data：{totalPermits,totalHazards,openHazards,closureRate,permitByStatu
 开始与恢复均要求 plannedStartAt <= now < plannedEndAt。暂停、终止及巡查允许处理已过期的执行中/暂停作业；完成允许记录过期后的实际完成，均不延长许可。最近管控字段仅由暂停、恢复、终止更新；恢复保留原实际开始时间。
 
 本阶段暂不实现隐患列表、独立详情、分配、整改、复查和统计。关联隐患仍通过申请详情读取，不提供临时关闭接口。来源只允许 APPROVAL/WORK_PATROL，关联作业和地点字段非空，不支持独立登记。
+
+
+## 隐患管理后端阶段（2026-12-16）
+
+实现第5节的列表、详情、人员选项、首次分配及重新分配。列表 keyword 仅按隐患标题包含匹配，人员选项按姓名或工号包含匹配；通配符按字面搜索。page 默认1、pageSize 默认20最大100。scope 仅 W 可传 assigned/history，其他角色传入返回400；assigned 包含当前责任人的全部状态任务。列表按 createdAt/id 倒序；人员选项按 employeeNo/id 升序。历史 attempts 按整改 createdAt/id 升序。
+
+详情权限：S、原申请人、当前责任人及授权 A 可读完整历史；仅因历史整改获得访问权限的 W 仅可读本人整改及对应复查。A 的作业范围为待审批或本人曾审批。无数据访问权限返回404，ADMIN无业务权限返回403。permitContext 仅返回 id/title/locationName/status，不扩大现有作业详情权限。
+
+人员选项仅启用 WORKER，返回 id/realName/employeeNo；Hazard 提供发现人、当前责任人和最近分配人的姓名、工号，历史提供整改人及复查人的姓名、工号，空人员字段为 null。现有作业关联隐患和巡查登记响应共用补充后的 Hazard 映射。
+
+assign/reassign 成功均HTTP200；请求仅接受正整数 assigneeId。assign 对已有责任人的隐患返回409/INVALID_STATE，消息“隐患已分配，请刷新”；reassign 仅待整改且已有责任人，选择同一人原样返回，不更新分配人、时间和 updatedAt。责任人不存在、停用或非 WORKER 返回400；非法状态409。任意启用 WORKER 均可分配，不受作业过期、取消或终止影响，不改变作业状态。
+
+分配事务按用户（ID排序）→作业→隐患加锁，读取最新隐患状态与责任人后更新，提交后才响应。并发首次分配仅一个成功，其余409；与账号停用、角色调整共用用户行锁。最近分配信息覆盖，既有整改复查记录保留。不实现整改提交和复查写接口。
