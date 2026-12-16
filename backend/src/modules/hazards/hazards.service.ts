@@ -11,7 +11,12 @@ import { UsersRepository } from '../users/users.repository';
 import { PermitsRepository } from '../permits/permits.repository';
 import { HazardsRepository } from './hazards.repository';
 import type { CurrentUser } from '../auth/auth.types';
-import type { AssigneeQuery, HazardQuery } from './dto/hazards.dto';
+import type {
+  AssigneeQuery,
+  HazardQuery,
+  SubmitRectificationDto,
+  SubmitReinspectionDto,
+} from './dto/hazards.dto';
 import type { CreateHazardDto } from './dto/hazards.dto';
 @Injectable()
 export class HazardsService {
@@ -88,6 +93,83 @@ export class HazardsService {
         await this.hazards.assign(id, assigneeId, actorId, connection);
       // 锁定读取用于响应，避免无更新的同责任人重分配返回旧快照。
       return this.hazards.current(id, connection);
+    });
+  }
+
+  // 在同一事务内校验当前责任人与隐患状态并提交整改
+  rectify(user: CurrentUser, id: number, dto: SubmitRectificationDto) {
+    return this.database.transaction(async (connection) => {
+      await this.users.lockUsers([user.id], connection);
+      const actor = await this.users.findById(user.id, connection);
+      if (!actor || actor.status !== 1)
+        throw new UnauthorizedException('用户不存在或账号已停用');
+      if (actor.roleCode !== 'WORKER')
+        throw new ForbiddenException('无权访问该接口');
+      const permitId = await this.hazards.permitId(id, connection);
+      if (permitId === null) throw new NotFoundException('隐患不存在');
+      const permit = await this.permits.lock(permitId, connection);
+      const hazard = await this.hazards.lock(id, connection);
+      if (hazard.assignee_id !== user.id) {
+        // 沿用详情的数据范围；历史参与者和申请人可读，但不能代为整改。
+        if (
+          permit!.applicantId !== user.id &&
+          !(await this.hazards.participated(id, user.id, connection))
+        )
+          throw new NotFoundException('隐患不存在');
+        throw new ForbiddenException('仅当前整改责任人可提交整改');
+      }
+      if (hazard.status !== 'PENDING_RECTIFICATION')
+        throw new ConflictException('当前状态不允许该操作');
+      const rectification = await this.hazards.createRectification(
+        id,
+        user.id,
+        dto.content,
+        connection,
+      );
+      await this.hazards.updateClosure(id, 'PENDING_REINSPECTION', connection);
+      return {
+        hazard: await this.hazards.current(id, connection),
+        rectification,
+      };
+    });
+  }
+
+  // 在同一事务内复查最新整改并关闭隐患或退回待整改
+  reinspect(actorId: number, id: number, dto: SubmitReinspectionDto) {
+    return this.database.transaction(async (connection) => {
+      await this.users.lockUsers([actorId], connection);
+      const actor = await this.users.findById(actorId, connection);
+      if (!actor || actor.status !== 1)
+        throw new UnauthorizedException('用户不存在或账号已停用');
+      if (actor.roleCode !== 'SAFETY_MANAGER')
+        throw new ForbiddenException('无权访问该接口');
+      const permitId = await this.hazards.permitId(id, connection);
+      if (permitId === null) throw new NotFoundException('隐患不存在');
+      await this.permits.lock(permitId, connection);
+      const hazard = await this.hazards.lock(id, connection);
+      if (hazard.status !== 'PENDING_REINSPECTION')
+        throw new ConflictException('当前状态不允许该操作');
+      const latest = await this.hazards.latestRectification(id, connection);
+      if (
+        !latest ||
+        latest.id !== dto.rectificationId ||
+        latest.reinspection_id !== null
+      )
+        throw new ConflictException('整改记录已变化，请刷新');
+      const reinspection = await this.hazards.createReinspection(
+        actorId,
+        dto,
+        connection,
+      );
+      await this.hazards.updateClosure(
+        id,
+        dto.result === 'PASSED' ? 'CLOSED' : 'PENDING_RECTIFICATION',
+        connection,
+      );
+      return {
+        hazard: await this.hazards.current(id, connection),
+        reinspection,
+      };
     });
   }
 

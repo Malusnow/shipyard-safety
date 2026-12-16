@@ -29,6 +29,8 @@ describe('Hazards HTTP boundary', () => {
     detail: jest.fn(),
     assignees: jest.fn(),
     assign: jest.fn(),
+    rectify: jest.fn(),
+    reinspect: jest.fn(),
   };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -129,6 +131,90 @@ describe('Hazards HTTP boundary', () => {
     await call('post', '/1/assign').send(body).expect(400);
     await call('post', '/1/reassign').send(body).expect(400);
     expect(service.assign).not.toHaveBeenCalled();
+  });
+  it.each(['WORKER', 'APPROVER', 'SAFETY_MANAGER', 'ADMIN'])(
+    'enforces closure action roles for %s',
+    async (role) => {
+      db.execute.mockResolvedValue([{ ...actor, role_code: role }]);
+      await call('post', '/1/rectifications')
+        .send({ content: '整改完成' })
+        .expect(role === 'WORKER' ? 201 : 403);
+      await call('post', '/1/reinspections')
+        .send({ rectificationId: 2, result: 'PASSED', opinion: '通过' })
+        .expect(role === 'SAFETY_MANAGER' ? 201 : 403);
+    },
+  );
+  it.each([
+    {},
+    { content: null },
+    { content: '  ' },
+    { content: 1 },
+    { content: 'a'.repeat(10001) },
+    { content: '完成', rectifierId: 2 },
+    { content: '完成', status: 'CLOSED' },
+  ])('rejects rectification body %j', async (body) => {
+    await call('post', '/1/rectifications').send(body).expect(400);
+    expect(service.rectify).not.toHaveBeenCalled();
+  });
+  it.each([
+    {},
+    { rectificationId: 0, result: 'PASSED', opinion: '意见' },
+    { rectificationId: '2', result: 'PASSED', opinion: '意见' },
+    { rectificationId: 2, result: 'BAD', opinion: '意见' },
+    { rectificationId: 2, result: 'FAILED', opinion: ' ' },
+    { rectificationId: 2, result: 'PASSED', opinion: null },
+    { rectificationId: 2, result: 'PASSED', opinion: 'a'.repeat(10001) },
+    { rectificationId: 2, result: 'PASSED', opinion: '意见', inspectorId: 1 },
+  ])('rejects reinspection body %j', async (body) => {
+    db.execute.mockResolvedValue([{ ...actor, role_code: 'SAFETY_MANAGER' }]);
+    await call('post', '/1/reinspections').send(body).expect(400);
+    expect(service.reinspect).not.toHaveBeenCalled();
+  });
+  it('passes closure identity and DTO and rejects invalid paths', async () => {
+    service.rectify.mockResolvedValue({
+      hazard: { id: 1 },
+      rectification: { id: 2 },
+    });
+    const response = await call('post', '/1/rectifications')
+      .send({ content: '完成' })
+      .expect(201);
+    expect(response.body).toEqual({
+      code: 'OK',
+      message: '成功',
+      data: { hazard: { id: 1 }, rectification: { id: 2 } },
+    });
+    expect(service.rectify).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1 }),
+      1,
+      expect.objectContaining({ content: '完成' }),
+    );
+    await call('post', '/bad/rectifications')
+      .send({ content: '完成' })
+      .expect(400);
+    db.execute.mockResolvedValue([{ ...actor, role_code: 'SAFETY_MANAGER' }]);
+    await call('post', '/1/reinspections')
+      .send({ rectificationId: 2, result: 'FAILED', opinion: '重做' })
+      .expect(201);
+    expect(service.reinspect).toHaveBeenCalledWith(
+      1,
+      1,
+      expect.objectContaining({
+        rectificationId: 2,
+        result: 'FAILED',
+        opinion: '重做',
+      }),
+    );
+    await call('post', '/0/reinspections')
+      .send({ rectificationId: 2, result: 'FAILED', opinion: '重做' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/api/hazards/1/rectifications')
+      .send({ content: '完成' })
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/hazards/1/reinspections')
+      .send({ rectificationId: 2, result: 'PASSED', opinion: '通过' })
+      .expect(401);
   });
   it('rejects invalid ids', async () => {
     await call('get', '/invalid').expect(400);

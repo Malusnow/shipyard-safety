@@ -20,6 +20,8 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { HazardsService } from './hazards.service';
 import {
+  SubmitRectificationDto,
+  SubmitReinspectionDto,
   AssignHazardDto,
   AssigneeQuery,
   HazardIdParams,
@@ -108,6 +110,35 @@ export class HazardsController {
         dto.assigneeId,
         true,
       ),
+    };
+  }
+
+  // 当前整改责任人提交隐患整改结果
+  @Post(':id/rectifications')
+  @Roles('WORKER')
+  async rectify(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: HazardIdParams,
+    @Body() dto: SubmitRectificationDto,
+  ) {
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.rectify(req.user, params.id, dto),
+    };
+  }
+
+  // 安全管理员提交本轮整改的复查结果
+  @Post(':id/reinspections')
+  async reinspect(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: HazardIdParams,
+    @Body() dto: SubmitReinspectionDto,
+  ) {
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.reinspect(req.user.id, params.id, dto),
     };
   }
 

@@ -179,6 +179,246 @@ mysqlDescribe('Hazard management with real MySQL', () => {
       assigneeId,
     });
 
+  const rectify = (id: number, role = 'OTHER_WORKER') =>
+    call(role, 'post', `/hazards/${id}/rectifications`).send({
+      content: '落实措施并完成整改',
+    });
+  const reinspect = (id: number, rectificationId: number, result = 'PASSED') =>
+    call('SAFETY_MANAGER', 'post', `/hazards/${id}/reinspections`).send({
+      rectificationId,
+      result,
+      opinion: '现场复查意见',
+    });
+  interface ClosureResponse {
+    data: {
+      hazard: HazardResult & { closedAt: string | null };
+      rectification: { id: number; rectifierEmployeeNo: string };
+      reinspection: { rectificationId: number; inspectorEmployeeNo: string };
+    };
+  }
+
+  it('preserves two rounds, rejects stale/cross-hazard review and reuses pending queries', async () => {
+    const { id, second, permitId } = await fixture();
+    await assign(id).expect(200);
+    await assign(second).expect(200);
+    await rectify(id, 'WORKER').expect(403);
+    await rectify(id, 'APPROVER').expect(403);
+    await rectify(id, 'ADMIN').expect(403);
+    const first = (await rectify(id).expect(201)).body as ClosureResponse;
+    const firstId = first.data.rectification.id;
+    expect(first.data.rectification.rectifierEmployeeNo).toBe(
+      marker + 'OTHER_WORKER',
+    );
+    expect(first.data.hazard.status).toBe('PENDING_REINSPECTION');
+    await rectify(id).expect(409);
+    await assign(id, ids.WORKER, 'reassign').expect(409);
+    const pending = await call(
+      'SAFETY_MANAGER',
+      'get',
+      `/hazards?status=PENDING_REINSPECTION&permitId=${permitId}`,
+    ).expect(200);
+    expect((pending.body as { data: { total: number } }).data.total).toBe(1);
+    const other = (await rectify(second).expect(201)).body as ClosureResponse;
+    await reinspect(id, other.data.rectification.id).expect(409);
+    const failed = (await reinspect(id, firstId, 'FAILED').expect(201))
+      .body as ClosureResponse;
+    expect(failed.data.hazard).toMatchObject({
+      status: 'PENDING_RECTIFICATION',
+      assigneeId: ids.OTHER_WORKER,
+      closedAt: null,
+    });
+    await assign(id, ids.WORKER, 'reassign').expect(200);
+    await rectify(id).expect(403);
+    const next = (await rectify(id, 'WORKER').expect(201))
+      .body as ClosureResponse;
+    expect(next.data.rectification.id).not.toBe(firstId);
+    await reinspect(id, firstId).expect(409);
+    const passed = (await reinspect(id, next.data.rectification.id).expect(201))
+      .body as ClosureResponse;
+    expect(passed.data.hazard).toMatchObject({
+      status: 'CLOSED',
+      assigneeId: ids.WORKER,
+    });
+    expect(typeof passed.data.hazard.closedAt).toBe('string');
+    expect(passed.data.reinspection).toMatchObject({
+      rectificationId: next.data.rectification.id,
+      inspectorEmployeeNo: marker + 'SAFETY_MANAGER',
+    });
+    await reinspect(id, next.data.rectification.id).expect(409);
+    expect((await repository.find(permitId))!.status).toBe('RETURNED');
+    const detail = (
+      await call('SAFETY_MANAGER', 'get', `/hazards/${id}`).expect(200)
+    ).body as { data: Detail };
+    expect(detail.data.attempts).toHaveLength(2);
+    expect(
+      detail.data.attempts.every((attempt) => attempt.reinspection !== null),
+    ).toBe(true);
+    const former = (
+      await call('OTHER_WORKER', 'get', `/hazards/${id}`).expect(200)
+    ).body as { data: Detail };
+    expect(former.data.attempts).toHaveLength(1);
+  });
+
+  it.each(['CANCELLED', 'TERMINATED', 'EXPIRED', 'SUSPENDED'])(
+    'allows closure for %s without changing work or approvals',
+    async (mode) => {
+      let id: number, permitId: number;
+      if (mode === 'CANCELLED' || mode === 'EXPIRED') {
+        ({ id, permitId } = await fixture());
+        if (mode === 'CANCELLED')
+          await call('WORKER', 'post', `/permits/${permitId}/cancel`).expect(
+            200,
+          );
+        else
+          await db.execute(
+            'UPDATE work_permits SET planned_start_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 DAY),planned_end_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY) WHERE id=?',
+            [permitId],
+          );
+      } else {
+        permitId = await create();
+        await approve(permitId).expect(200);
+        await call('WORKER', 'post', `/permits/${permitId}/start`).expect(200);
+        const response = await call('SAFETY_MANAGER', 'post', '/hazards')
+          .send({
+            permitId,
+            title: '巡查',
+            description: '描述',
+            severity: 'GENERAL',
+            suspendPermit: true,
+            reason: '暂停',
+          })
+          .expect(201);
+        id = (response.body as { data: { hazard: { id: number } } }).data.hazard
+          .id;
+        if (mode === 'TERMINATED')
+          await call('SAFETY_MANAGER', 'post', `/permits/${permitId}/terminate`)
+            .send({ reason: '终止' })
+            .expect(200);
+      }
+      const before = await repository.find(permitId);
+      const approvals = await db.execute<RowDataPacket[]>(
+        'SELECT * FROM approval_records WHERE permit_id=? ORDER BY id',
+        [permitId],
+      );
+      await assign(id).expect(200);
+      const record = (await rectify(id).expect(201)).body as ClosureResponse;
+      await reinspect(id, record.data.rectification.id).expect(201);
+      expect(await repository.find(permitId)).toEqual(before);
+      expect(
+        await db.execute<RowDataPacket[]>(
+          'SELECT * FROM approval_records WHERE permit_id=? ORDER BY id',
+          [permitId],
+        ),
+      ).toEqual(approvals);
+    },
+  );
+
+  it('serializes duplicate submissions and reviews', async () => {
+    const { id } = await fixture();
+    await assign(id).expect(200);
+    const submitted = await Promise.all([rectify(id), rectify(id)]);
+    expect(submitted.map((res) => res.status).sort()).toEqual([201, 409]);
+    const record = submitted.find((res) => res.status === 201)!
+      .body as ClosureResponse;
+    const reviewed = await Promise.all([
+      reinspect(id, record.data.rectification.id),
+      reinspect(id, record.data.rectification.id, 'FAILED'),
+    ]);
+    expect(reviewed.map((res) => res.status).sort()).toEqual([201, 409]);
+    const rows = await db.execute<RowDataPacket[]>(
+      'SELECT rt.id,ri.id AS review_id FROM rectifications rt JOIN reinspection_records ri ON ri.rectification_id=rt.id WHERE rt.hazard_id=?',
+      [id],
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it('coordinates submission with reassignment without accepting the former assignee', async () => {
+    const { id } = await fixture();
+    await assign(id).expect(200);
+    const results = await Promise.all([
+      rectify(id),
+      assign(id, ids.WORKER, 'reassign'),
+    ]);
+    if (results[0].status === 201) {
+      expect(results[1].status).toBe(409);
+      expect(await hazards.find(id)).toMatchObject({
+        assigneeId: ids.OTHER_WORKER,
+        status: 'PENDING_REINSPECTION',
+      });
+    } else {
+      expect(results[0].status).toBe(404);
+      expect(results[1].status).toBe(200);
+      expect(await hazards.attempts(id)).toHaveLength(0);
+      await rectify(id, 'WORKER').expect(201);
+    }
+  });
+
+  it('coordinates closure with manual resume and never resumes automatically', async () => {
+    const permitId = await create();
+    await approve(permitId).expect(200);
+    await call('WORKER', 'post', `/permits/${permitId}/start`).expect(200);
+    const patrol = await call('SAFETY_MANAGER', 'post', '/hazards')
+      .send({
+        permitId,
+        title: '隐患',
+        description: '描述',
+        severity: 'GENERAL',
+        suspendPermit: true,
+        reason: '暂停',
+      })
+      .expect(201);
+    const id = (patrol.body as { data: { hazard: { id: number } } }).data.hazard
+      .id;
+    await assign(id).expect(200);
+    const record = (await rectify(id).expect(201)).body as ClosureResponse;
+    const [closed, resumed] = await Promise.all([
+      reinspect(id, record.data.rectification.id),
+      call('SAFETY_MANAGER', 'post', `/permits/${permitId}/resume`).send({
+        reason: '现场确认恢复',
+      }),
+    ]);
+    expect(closed.status).toBe(201);
+    expect([200, 409]).toContain(resumed.status);
+    expect((await repository.find(permitId))!.status).toBe(
+      resumed.status === 200 ? 'IN_PROGRESS' : 'SUSPENDED',
+    );
+    expect(await hazards.find(id)).toMatchObject({ status: 'CLOSED' });
+  });
+
+  it.each(['rectification', 'reinspection'])(
+    'rolls back history and state after %s write failure',
+    async (step) => {
+      const { id } = await fixture();
+      await assign(id).expect(200);
+      let rectificationId = 0;
+      if (step === 'reinspection')
+        rectificationId = (
+          (await rectify(id).expect(201)).body as ClosureResponse
+        ).data.rectification.id;
+      const before = await hazards.find(id);
+      const original = hazards.updateClosure.bind(hazards);
+      const spy = jest
+        .spyOn(hazards, 'updateClosure')
+        .mockImplementationOnce(async (...args) => {
+          await original(...args);
+          throw new Error('injected closure failure');
+        });
+      try {
+        if (step === 'rectification') await rectify(id).expect(500);
+        else await reinspect(id, rectificationId).expect(500);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await hazards.find(id)).toEqual(before);
+      const attempts = await hazards.attempts(id);
+      if (step === 'rectification') expect(attempts).toHaveLength(0);
+      else {
+        expect(attempts).toHaveLength(1);
+        expect(attempts[0].reinspection).toBeNull();
+      }
+    },
+  );
+
   it('enforces query roles, scopes, title search, paging and personnel fields', async () => {
     const { id, permitId, second } = await fixture();
     await call('ADMIN', 'get', '/hazards').expect(403);

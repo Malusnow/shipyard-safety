@@ -281,3 +281,10 @@ PermitsDataModule 只注册并导出 PermitsRepository，供 PermitsModule 和 H
 复用现有 UsersModule、PermitsDataModule、DatabaseService.transaction，无新模块、依赖或通用工作流。写入依次锁定用户、作业、隐患，校验最新身份、状态及当前责任人。首次与重新分配共用必要内部逻辑，调用入口独立；同人重分配不写入。详情从授权隐患取得作业上下文，读取允许的整改复查历史，不调用完整 permits 详情造成重复查询。普通读不加写锁。
 
 已有审批和巡查登记保持原调用链；共享隐患映射补齐人员姓名和工号。本阶段不修改前端，不实现整改提交、复查写入或增加数据库结构。
+
+
+## 整改与复查后端实现（2026-12-16）
+
+沿用 hazards Controller → DTO → Service → Repository。新增 POST /hazards/:id/rectifications（WORKER）和 POST /hazards/:id/reinspections（SAFETY_MANAGER），复用现有严格校验、JWT/Roles Guard、DatabaseService.transaction 和 ApiExceptionFilter。Service 复核身份、当前责任人、状态和整改轮次；Repository 参数化插入历史及更新隐患。用户→作业→隐患→整改/复查记录依次锁定，同一事务连接原子提交；不新增通用动作层、模块或依赖。
+
+待复查列表使用现有 GET /hazards 的状态筛选；历史继续使用 GET /hazards/:id，不重复查询完整作业详情，不扩展已有历史权限。整改失败复查后保留责任人；通过只关闭隐患，不更新作业和审批。当前阶段仅后端，前端整改提交及复查入口留待后续。

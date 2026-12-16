@@ -209,3 +209,15 @@ Overview data：{totalPermits,totalHazards,openHazards,closureRate,permitByStatu
 assign/reassign 成功均HTTP200；请求仅接受正整数 assigneeId。assign 对已有责任人的隐患返回409/INVALID_STATE，消息“隐患已分配，请刷新”；reassign 仅待整改且已有责任人，选择同一人原样返回，不更新分配人、时间和 updatedAt。责任人不存在、停用或非 WORKER 返回400；非法状态409。任意启用 WORKER 均可分配，不受作业过期、取消或终止影响，不改变作业状态。
 
 分配事务按用户（ID排序）→作业→隐患加锁，读取最新隐患状态与责任人后更新，提交后才响应。并发首次分配仅一个成功，其余409；与账号停用、角色调整共用用户行锁。最近分配信息覆盖，既有整改复查记录保留。不实现整改提交和复查写接口。
+
+
+## 整改与复查后端阶段（2026-12-16）
+
+实现第5节两个写入动作，均HTTP201，成功沿用 code/message/data：
+
+- POST /hazards/:id/rectifications：仅启用 WORKER，body={content}，data={hazard,rectification}。content 非空白且最长10000字符。仅当前责任人可提交待整改隐患。
+- POST /hazards/:id/reinspections：仅启用 SAFETY_MANAGER，body={rectificationId,result,opinion}，data={hazard,reinspection}。rectificationId 为正整数，result=PASSED/FAILED，opinion 非空白且最长10000字符。仅待复查隐患且指定ID为该隐患最新未复查整改时接受。
+
+两接口拒绝未知字段及客户端身份、状态、时间字段。参数错误400；账号无效401；角色无权403；隐患不存在或无数据访问权限404。可读隐患的非当前责任人提交返回403；状态不符、错隐患/旧轮次/重复复查返回409 INVALID_STATE。死锁或锁超时沿用409 CONFLICT。
+
+每次整改和复查追加记录，分别与隐患状态更新同事务提交；不通过保留当前责任人，通过写 closedAt，仅更新隐患，不改变作业或审批结果。关联作业取消、终止、过期仍可处理。待复查任务直接 GET /hazards?status=PENDING_REINSPECTION，保留现有分页筛选及排序；历史沿用 GET /hazards/:id 的 attempts、人员字段和权限，无新增查询接口。

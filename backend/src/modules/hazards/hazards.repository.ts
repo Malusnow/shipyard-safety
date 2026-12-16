@@ -3,7 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import type { PoolConnection } from 'mysql2/promise';
 import { DatabaseService } from '../../database/database.service';
 import type { CurrentUser } from '../auth/auth.types';
-import type { HazardQuery } from './dto/hazards.dto';
+import type { HazardQuery, SubmitReinspectionDto } from './dto/hazards.dto';
 import type { HazardFields } from './hazards.types';
 interface HazardRow extends RowDataPacket {
   id: number;
@@ -43,7 +43,7 @@ const HAZARD_SELECT = `SELECT h.*,p.title AS permit_title,p.applicant_id,p.statu
 interface CountRow extends RowDataPacket {
   total: number;
 }
-interface AttemptRow extends RowDataPacket {
+interface RectificationRow extends RowDataPacket {
   id: number;
   hazard_id: number;
   rectifier_id: number;
@@ -51,6 +51,8 @@ interface AttemptRow extends RowDataPacket {
   rectifier_employee_no: string;
   content: string;
   created_at: Date;
+}
+interface AttemptRow extends RectificationRow {
   reinspection_id: number | null;
   inspector_id: number;
   inspector_name: string;
@@ -245,6 +247,107 @@ export class HazardsRepository {
     }));
   }
 
+  // 查询指定人员是否曾提交该隐患的整改记录
+  async participated(id: number, userId: number, connection: PoolConnection) {
+    const [rows] = await connection.execute<RowDataPacket[]>(
+      'SELECT id FROM rectifications WHERE hazard_id=? AND rectifier_id=? LIMIT 1 FOR UPDATE',
+      [id, userId],
+    );
+    return rows.length > 0;
+  }
+
+  // 锁定读取隐患最新整改记录及其复查情况
+  async latestRectification(id: number, connection: PoolConnection) {
+    const [rows] = await connection.execute<
+      (RowDataPacket & { id: number; reinspection_id: number | null })[]
+    >(
+      `SELECT rt.id,ri.id AS reinspection_id FROM rectifications rt
+       LEFT JOIN reinspection_records ri ON ri.rectification_id=rt.id
+       WHERE rt.hazard_id=? ORDER BY rt.created_at DESC,rt.id DESC LIMIT 1 FOR UPDATE`,
+      [id],
+    );
+    return rows[0] ?? null;
+  }
+
+  // 新增整改记录并返回包含整改人姓名和工号的结果
+  async createRectification(
+    id: number,
+    actorId: number,
+    content: string,
+    connection: PoolConnection,
+  ) {
+    const [result] = await connection.execute<ResultSetHeader>(
+      'INSERT INTO rectifications (hazard_id,rectifier_id,content,created_at) VALUES (?,?,?,UTC_TIMESTAMP())',
+      [id, actorId, content],
+    );
+    const [rows] = await connection.execute<RectificationRow[]>(
+      `SELECT rt.*,u.real_name AS rectifier_name,u.employee_no AS rectifier_employee_no
+       FROM rectifications rt JOIN users u ON u.id=rt.rectifier_id WHERE rt.id=?`,
+      [result.insertId],
+    );
+    const row = rows[0];
+    return {
+      id: row.id,
+      hazardId: row.hazard_id,
+      rectifierId: row.rectifier_id,
+      rectifierName: row.rectifier_name,
+      rectifierEmployeeNo: row.rectifier_employee_no,
+      content: row.content,
+      createdAt: row.created_at.toISOString(),
+    };
+  }
+
+  // 新增对应整改的复查记录并返回包含复查人姓名和工号的结果
+  async createReinspection(
+    actorId: number,
+    dto: SubmitReinspectionDto,
+    connection: PoolConnection,
+  ) {
+    const [result] = await connection.execute<ResultSetHeader>(
+      'INSERT INTO reinspection_records (rectification_id,inspector_id,result,opinion,created_at) VALUES (?,?,?,?,UTC_TIMESTAMP())',
+      [dto.rectificationId, actorId, dto.result, dto.opinion],
+    );
+    const [rows] = await connection.execute<
+      (RowDataPacket & {
+        id: number;
+        rectification_id: number;
+        inspector_id: number;
+        inspector_name: string;
+        inspector_employee_no: string;
+        result: 'PASSED' | 'FAILED';
+        opinion: string;
+        created_at: Date;
+      })[]
+    >(
+      `SELECT ri.*,u.real_name AS inspector_name,u.employee_no AS inspector_employee_no
+       FROM reinspection_records ri JOIN users u ON u.id=ri.inspector_id WHERE ri.id=?`,
+      [result.insertId],
+    );
+    const row = rows[0];
+    return {
+      id: row.id,
+      rectificationId: row.rectification_id,
+      inspectorId: row.inspector_id,
+      inspectorName: row.inspector_name,
+      inspectorEmployeeNo: row.inspector_employee_no,
+      result: row.result,
+      opinion: row.opinion,
+      createdAt: row.created_at.toISOString(),
+    };
+  }
+
+  // 更新整改复查后的隐患状态及关闭时间
+  async updateClosure(
+    id: number,
+    status: 'PENDING_RECTIFICATION' | 'PENDING_REINSPECTION' | 'CLOSED',
+    connection: PoolConnection,
+  ) {
+    await connection.execute(
+      "UPDATE hazards SET status=?,closed_at=IF(?='CLOSED',UTC_TIMESTAMP(),NULL),updated_at=UTC_TIMESTAMP() WHERE id=?",
+      [status, status, id],
+    );
+  }
+
   // 定位隐患关联作业以保持先作业后隐患的加锁顺序
   async permitId(id: number, connection: PoolConnection) {
     const [rows] = await connection.execute<RowDataPacket[]>(
@@ -263,7 +366,7 @@ export class HazardsRepository {
     return rows[0] ?? null;
   }
 
-  // 锁定读取分配结果并补齐人员姓名和工号
+  // 锁定读取最新隐患并补齐人员姓名和工号
   async current(id: number, connection: PoolConnection) {
     const [rows] = await connection.execute<HazardRow[]>(
       `SELECT h.*,

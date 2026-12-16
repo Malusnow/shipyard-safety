@@ -236,3 +236,195 @@ describe('HazardsService management', () => {
     ).toThrow('scope 仅作业人员可用');
   });
 });
+
+describe('HazardsService closure', () => {
+  const connection = {};
+  const database = {
+    transaction: jest.fn((work: (c: object) => Promise<unknown>) =>
+      work(connection),
+    ),
+  };
+  const users = { lockUsers: jest.fn(), findById: jest.fn() };
+  const permits = { lock: jest.fn() };
+  const hazards = {
+    permitId: jest.fn(),
+    lock: jest.fn(),
+    participated: jest.fn(),
+    latestRectification: jest.fn(),
+    createRectification: jest.fn(),
+    createReinspection: jest.fn(),
+    updateClosure: jest.fn(),
+    current: jest.fn(),
+  };
+  const service = new HazardsService(
+    database as unknown as DatabaseService,
+    users as unknown as UsersRepository,
+    permits as unknown as PermitsRepository,
+    hazards as unknown as HazardsRepository,
+  );
+  const user = { id: 2 } as Parameters<HazardsService['rectify']>[0];
+  const review = {
+    rectificationId: 7,
+    result: 'PASSED' as const,
+    opinion: '意见',
+  };
+  beforeEach(() => {
+    jest.resetAllMocks();
+    database.transaction.mockImplementation((work) => work(connection));
+    users.findById.mockResolvedValue({ status: 1, roleCode: 'WORKER' });
+    hazards.permitId.mockResolvedValue(3);
+    permits.lock.mockResolvedValue({ applicantId: 9 });
+    hazards.lock.mockResolvedValue({
+      status: 'PENDING_RECTIFICATION',
+      assignee_id: 2,
+    });
+    hazards.createRectification.mockResolvedValue({ id: 7 });
+    hazards.latestRectification.mockResolvedValue({
+      id: 7,
+      reinspection_id: null,
+    });
+  });
+  it('writes submission on one connection in lock order', async () => {
+    await service.rectify(user, 4, { content: '完成' });
+    expect(users.lockUsers).toHaveBeenCalledWith([2], connection);
+    expect(users.lockUsers.mock.invocationCallOrder[0]).toBeLessThan(
+      permits.lock.mock.invocationCallOrder[0],
+    );
+    expect(permits.lock.mock.invocationCallOrder[0]).toBeLessThan(
+      hazards.lock.mock.invocationCallOrder[0],
+    );
+    expect(hazards.createRectification).toHaveBeenCalledWith(
+      4,
+      2,
+      '完成',
+      connection,
+    );
+    expect(hazards.updateClosure).toHaveBeenCalledWith(
+      4,
+      'PENDING_REINSPECTION',
+      connection,
+    );
+  });
+  it.each(['UNASSIGNED', 'PENDING_REINSPECTION', 'CLOSED'])(
+    'rejects submission in %s',
+    async (status) => {
+      hazards.lock.mockResolvedValue({ status, assignee_id: 2 });
+      await expect(
+        service.rectify(user, 4, { content: '完成' }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(hazards.createRectification).not.toHaveBeenCalled();
+    },
+  );
+  it.each([false, true])(
+    'rejects noncurrent rectifier; historical participation=%s',
+    async (history) => {
+      hazards.lock.mockResolvedValue({
+        status: 'PENDING_RECTIFICATION',
+        assignee_id: 5,
+      });
+      hazards.participated.mockResolvedValue(history);
+      await expect(
+        service.rectify(user, 4, { content: '完成' }),
+      ).rejects.toMatchObject({ status: history ? 403 : 404 });
+    },
+  );
+  it('rejects applicant submitting for someone else', async () => {
+    hazards.lock.mockResolvedValue({
+      status: 'PENDING_RECTIFICATION',
+      assignee_id: 5,
+    });
+    permits.lock.mockResolvedValue({ applicantId: 2 });
+    await expect(
+      service.rectify(user, 4, { content: '完成' }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+  it.each([
+    null,
+    { status: 0, roleCode: 'WORKER' },
+    { status: 1, roleCode: 'ADMIN' },
+  ])('rechecks submission identity %j', async (actor) => {
+    users.findById.mockResolvedValue(actor);
+    await expect(
+      service.rectify(user, 4, { content: '完成' }),
+    ).rejects.toMatchObject({ status: actor?.status === 1 ? 403 : 401 });
+    expect(permits.lock).not.toHaveBeenCalled();
+  });
+  it.each(['PASSED', 'FAILED'] as const)(
+    'records %s without assigning or controlling work',
+    async (result) => {
+      users.findById.mockResolvedValue({
+        status: 1,
+        roleCode: 'SAFETY_MANAGER',
+      });
+      hazards.lock.mockResolvedValue({ status: 'PENDING_REINSPECTION' });
+      await service.reinspect(1, 4, { ...review, result });
+      expect(hazards.createReinspection).toHaveBeenCalledWith(
+        1,
+        { ...review, result },
+        connection,
+      );
+      expect(hazards.updateClosure).toHaveBeenCalledWith(
+        4,
+        result === 'PASSED' ? 'CLOSED' : 'PENDING_RECTIFICATION',
+        connection,
+      );
+    },
+  );
+  it.each([
+    null,
+    { id: 6, reinspection_id: null },
+    { id: 7, reinspection_id: 8 },
+  ])('rejects stale or reviewed attempt %j', async (latest) => {
+    users.findById.mockResolvedValue({ status: 1, roleCode: 'SAFETY_MANAGER' });
+    hazards.lock.mockResolvedValue({ status: 'PENDING_REINSPECTION' });
+    hazards.latestRectification.mockResolvedValue(latest);
+    await expect(service.reinspect(1, 4, review)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(hazards.createReinspection).not.toHaveBeenCalled();
+  });
+  it.each([
+    null,
+    { status: 0, roleCode: 'SAFETY_MANAGER' },
+    { status: 1, roleCode: 'WORKER' },
+  ])('rechecks reinspection identity %j', async (actor) => {
+    users.findById.mockResolvedValue(actor);
+    await expect(service.reinspect(1, 4, review)).rejects.toMatchObject({
+      status: actor?.status === 1 ? 403 : 401,
+    });
+    expect(permits.lock).not.toHaveBeenCalled();
+  });
+  it.each(['UNASSIGNED', 'PENDING_RECTIFICATION', 'CLOSED'])(
+    'rejects review in %s',
+    async (status) => {
+      users.findById.mockResolvedValue({
+        status: 1,
+        roleCode: 'SAFETY_MANAGER',
+      });
+      hazards.lock.mockResolvedValue({ status });
+      await expect(service.reinspect(1, 4, review)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(hazards.latestRectification).not.toHaveBeenCalled();
+      expect(hazards.createReinspection).not.toHaveBeenCalled();
+    },
+  );
+  it('returns 404 for nonexistent hazards in both actions', async () => {
+    hazards.permitId.mockResolvedValue(null);
+    await expect(
+      service.rectify(user, 4, { content: '完成' }),
+    ).rejects.toMatchObject({ status: 404 });
+    users.findById.mockResolvedValue({ status: 1, roleCode: 'SAFETY_MANAGER' });
+    await expect(service.reinspect(1, 4, review)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(permits.lock).not.toHaveBeenCalled();
+  });
+  it('propagates a write failure', async () => {
+    hazards.createRectification.mockRejectedValue(new Error('write failed'));
+    await expect(service.rectify(user, 4, { content: '完成' })).rejects.toThrow(
+      'write failed',
+    );
+    expect(hazards.updateClosure).not.toHaveBeenCalled();
+  });
+});

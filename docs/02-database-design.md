@@ -234,3 +234,10 @@ seed 初始化四种角色、三类作业和示例地点；初始管理员须由
 分配先按ID锁定操作者和新责任人的 users 行，校验最新身份，再定位 permit_id，锁作业后锁隐患，以锁定读校验当前状态；全部在同一事务完成。定位 permit_id 的普通读取仅用于选取作业锁，关联不可通过业务接口修改。响应通过隐患锁定读取避免旧快照返回旧分配结果。用户停用/角色调整使用现有用户锁及未完成任务锁定查询协调。
 
 分页查询使用权限条件和参数化筛选，整改/审批参与判断用 EXISTS 避免重复计数。人员姓名、工号通过用户关联查询获取，不保存业务快照，不改现有视图。详情以隐患为单位读取历史，历史人员仅能读本人整改及对应复查，除非同时具有原申请人或当前责任人权限。
+
+
+## 整改与复查后端实现补充（2026-12-16）
+
+复用 rectifications、reinspection_records 和 hazards，不改表、索引、视图、触发器。整改事务新增 rectifications 并将隐患置为 PENDING_REINSPECTION；复查事务新增 reinspection_records，通过置 CLOSED 并写 closed_at，不通过置 PENDING_RECTIFICATION 且 closed_at 为 NULL。均更新 updated_at，保留责任人与最近分配信息，不更新 work_permits 或 approval_records。
+
+写事务依次锁操作者 users 行、关联作业行、隐患行，复核最新身份、责任人和状态。复查以 created_at/id 倒序锁定读取最新整改及对应复查，只接受该隐患最新未复查整改ID；现有 rectification_id UNIQUE 保证一次整改最多一次复查。历史只追加；同连接提交或整体回滚。新记录返回查询读取本事务刚插入的数据；隐患响应沿用 current 锁定读，避免旧快照。作业加锁用于与既有业务协调，不校验作业状态或许可有效期。

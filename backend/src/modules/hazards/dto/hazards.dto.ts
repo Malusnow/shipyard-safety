@@ -78,3 +78,12 @@ export class HazardQuery extends AssigneeQuery {
 export class AssignHazardDto {
   @IsInt() @Min(1) @Max(2147483647) assigneeId!: number;
 }
+
+export class SubmitRectificationDto {
+  @IsString() @Matches(/\S/u) @MaxLength(10000) content!: string;
+}
+export class SubmitReinspectionDto {
+  @IsInt() @Min(1) @Max(2147483647) rectificationId!: number;
+  @IsIn(['PASSED', 'FAILED']) result!: 'PASSED' | 'FAILED';
+  @IsString() @Matches(/\S/u) @MaxLength(10000) opinion!: string;
+}
