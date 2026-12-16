@@ -28,16 +28,37 @@ import { PermitEditModal } from '../components/PermitEditModal';
 import { ApprovalForm } from '../components/ApprovalForm';
 import { ApiError } from '../../../shared/api/request';
 import { permitStatuses } from '../permit-status';
+import { PermitExecutionPanel } from '../components/PermitExecutionPanel';
+import { PermitExecutionModal } from '../components/PermitExecutionModal';
+import { PermitPatrolModal } from '../components/PermitPatrolModal';
+import { usePermitExecutionMutation } from '../hooks/usePermitExecutionMutation';
+import { usePermitPatrolMutation } from '../hooks/usePermitPatrolMutation';
+import type { PermitExecutionOperation } from '../types';
+
 export function PermitDetailPage() {
   const id = Number(useParams().id);
   const user = useOutletContext<CurrentUser>();
   const navigate = useNavigate();
   const location = useLocation();
   const { modal } = App.useApp();
+
+  // 弹窗状态与服务端查询分别管理。
   const [editing, setEditing] = useState(false);
+  const [executionAction, setExecutionAction] = useState<Exclude<
+    PermitExecutionOperation['type'],
+    'start'
+  > | null>(null);
+  const [patrolling, setPatrolling] = useState(false);
+
+  const execution = usePermitExecutionMutation(id, () =>
+    setExecutionAction(null),
+  );
+  const patrol = usePermitPatrolMutation(id, () => setPatrolling(false));
   const query = usePermitDetailQuery(id);
   const mutation = usePermitMutations(() => setEditing(false));
   const approval = useApprovalMutation(id);
+
+  // 根据进入详情的来源确定返回入口。
   const from: unknown = location.state?.permitFrom;
   const allowedSources =
     user.roleCode === 'WORKER'
@@ -63,6 +84,7 @@ export function PermitDetailPage() {
               : '我的申请'}
     </Button>
   );
+
   if (!Number.isInteger(id) || id <= 0 || id > 2147483647)
     return <Result status="404" title="申请不存在" extra={backButton} />;
   if (query.isPending) return <Spin />;
@@ -83,6 +105,8 @@ export function PermitDetailPage() {
         }
       />
     );
+
+  // 计算申请与审批操作的可用条件。
   const { permit: p, approvals, hazards } = query.data;
   const owned = user.roleCode === 'WORKER' && p.applicantId === user.id;
   const editable =
@@ -93,13 +117,20 @@ export function PermitDetailPage() {
     : openHazards
       ? '关联隐患尚未全部关闭，当前不能批准或重新提交。'
       : undefined;
-  const busy = mutation.isPending || approval.isPending || query.isFetching;
+  const busy =
+    mutation.isPending ||
+    approval.isPending ||
+    execution.isPending ||
+    patrol.isPending ||
+    query.isFetching;
+
   function action(type: 'withdraw' | 'cancel' | 'resubmit') {
     const label = {
       withdraw: '撤回申请',
       cancel: '取消申请',
       resubmit: '重新提交',
     }[type];
+
     modal.confirm({
       centered: true,
       title: `确认${label}？`,
@@ -115,6 +146,7 @@ export function PermitDetailPage() {
       onOk: () => mutation.mutate({ type, id }),
     });
   }
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Flex justify="space-between" align="center" gap={16} wrap>
@@ -135,17 +167,20 @@ export function PermitDetailPage() {
           {backButton}
         </Space>
       </Flex>
-      {reason && (
-        <Alert
-          type="warning"
-          showIcon
-          title={
-            editable && p.expired
-              ? '许可已过期，请先编辑计划时间后再重新提交。'
-              : reason
-          }
-        />
-      )}
+
+      {reason &&
+        (editable ||
+          (user.roleCode === 'APPROVER' && p.status === 'PENDING')) && (
+          <Alert
+            type="warning"
+            showIcon
+            title={
+              editable && p.expired
+                ? '许可已过期，请先编辑计划时间后再重新提交。'
+                : reason
+            }
+          />
+        )}
       {mutation.error && !editing && (
         <Alert type="error" showIcon title={mutation.error.message} />
       )}
@@ -185,9 +220,25 @@ export function PermitDetailPage() {
           )}
         </Space>
       )}
+      <Card title="作业执行与管控">
+        <PermitExecutionPanel
+          permit={p}
+          user={user}
+          openHazards={openHazards}
+          pending={busy}
+          error={executionAction === null ? execution.error : null}
+          onAction={(type) => {
+            execution.reset();
+            if (type === 'start') execution.mutate({ type });
+            else setExecutionAction(type);
+          }}
+        />
+      </Card>
+
       <Card title="申请信息">
         <PermitInfo permit={p} />
       </Card>
+
       <Card
         title={
           user.roleCode === 'APPROVER' && p.status !== 'PENDING'
@@ -197,9 +248,27 @@ export function PermitDetailPage() {
       >
         <ApprovalHistory records={approvals} />
       </Card>
-      <Card title="关联隐患">
+
+      <Card
+        title="关联隐患"
+        extra={
+          user.roleCode === 'SAFETY_MANAGER' &&
+          ['IN_PROGRESS', 'SUSPENDED'].includes(p.status) && (
+            <Button
+              disabled={busy}
+              onClick={() => {
+                patrol.reset();
+                setPatrolling(true);
+              }}
+            >
+              登记巡查隐患
+            </Button>
+          )
+        }
+      >
         <PermitHazards hazards={hazards} />
       </Card>
+
       {user.roleCode === 'APPROVER' && p.status === 'PENDING' && (
         <Card title="现场检查与审批">
           <ApprovalForm
@@ -210,6 +279,26 @@ export function PermitDetailPage() {
             onSubmit={(input) => approval.mutate(input)}
           />
         </Card>
+      )}
+      {executionAction && (
+        <PermitExecutionModal
+          key={`${id}-${executionAction}`}
+          action={executionAction}
+          pending={busy}
+          error={execution.error}
+          onCancel={() => setExecutionAction(null)}
+          onSubmit={(operation) => execution.mutate(operation)}
+        />
+      )}
+      {patrolling && (
+        <PermitPatrolModal
+          key={id}
+          permit={p}
+          pending={busy}
+          error={patrol.error}
+          onCancel={() => setPatrolling(false)}
+          onSubmit={(input) => patrol.mutate(input)}
+        />
       )}
       {editing && editable && (
         <PermitEditModal

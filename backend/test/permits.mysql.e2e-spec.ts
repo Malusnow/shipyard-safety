@@ -9,8 +9,10 @@ import { DatabaseService } from '../src/database/database.service';
 import { PermitsRepository } from '../src/modules/permits/permits.repository';
 import { HazardsRepository } from '../src/modules/hazards/hazards.repository';
 import type { Permit } from '../src/modules/permits/permits.types';
+
 const mysqlDescribe =
   process.env.RUN_MYSQL_TESTS === '1' ? describe : describe.skip;
+
 mysqlDescribe('Permits with real MySQL', () => {
   let app: INestApplication<App>,
     db: DatabaseService,
@@ -23,10 +25,12 @@ mysqlDescribe('Permits with real MySQL', () => {
     permits: number[] = [];
   const tokens: Record<string, string> = {};
   const ids: Record<string, number> = {};
+
   const call = (role: string, method: 'get' | 'post' | 'patch', path: string) =>
     request(app.getHttpServer())
       [method](`/api${path}`)
       .set('Authorization', `Bearer ${tokens[role]}`);
+
   const input = () => ({
     workTypeId: typeId,
     locationId,
@@ -36,17 +40,20 @@ mysqlDescribe('Permits with real MySQL', () => {
     plannedStartAt: new Date(Date.now() - 3600000).toISOString(),
     plannedEndAt: new Date(Date.now() + 86400000).toISOString(),
   });
+
   async function create(role = 'WORKER') {
     const res = await call(role, 'post', '/permits').send(input()).expect(201);
     const permit = (res.body as { data: Permit }).data;
     permits.push(permit.id);
     return permit.id;
   }
+
   const approve = (id: number, result = 'APPROVED', role = 'APPROVER') =>
     call(role, 'post', `/permits/${id}/approve`).send({
       result,
       opinion: '现场检查意见',
     });
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -94,6 +101,7 @@ mysqlDescribe('Permits with real MySQL', () => {
       )
     ).insertId;
   });
+
   afterAll(async () => {
     if (db) {
       for (const id of permits) {
@@ -121,6 +129,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     }
     if (app) await app.close();
   });
+
   it('withdraws, edits, resubmits and preserves approval history', async () => {
     const id = await create();
     await call('WORKER', 'post', `/permits/${id}/withdraw`).expect(200);
@@ -138,6 +147,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     ).toHaveLength(2);
     await call('WORKER', 'post', `/permits/${id}/cancel`).expect(200);
   });
+
   it('stores timezone inputs consistently at second precision', async () => {
     const res = await call('WORKER', 'post', '/permits')
       .send({
@@ -151,6 +161,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     expect(permit.plannedStartAt).toBe('2099-01-01T00:00:00.000Z');
     expect(permit.plannedEndAt).toBe('2099-01-01T00:00:01.000Z');
   });
+
   it('filters title and applicant name literally with scoped counts', async () => {
     const id = await create();
     for (const keyword of [`${marker}%_`, `${marker}WORKER%_`]) {
@@ -169,6 +180,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     await call('OTHER_WORKER', 'post', `/permits/${id}/cancel`).expect(404);
     await call('ADMIN', 'get', `/permits/${id}`).expect(403);
   });
+
   it('returns multiple hazards atomically and blocks resubmit, preserving hazards on cancel', async () => {
     const id = await create();
     const res = await call('APPROVER', 'post', `/permits/${id}/approve`)
@@ -207,6 +219,7 @@ mysqlDescribe('Permits with real MySQL', () => {
         assignee_id: null,
       });
   });
+
   it('rolls back approval and first hazard when second hazard fails', async () => {
     const id = await create();
     const original = hazards.createApproval.bind(hazards);
@@ -238,6 +251,7 @@ mysqlDescribe('Permits with real MySQL', () => {
       hazards: [],
     });
   });
+
   it('serializes two approvers and hides historical detail from uninvolved approver', async () => {
     const id = await create();
     const responses = await Promise.all([
@@ -253,6 +267,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     );
     expect(rows).toHaveLength(1);
   });
+
   it('exposes pending history for inspection and only own approvals after processing', async () => {
     const id = await create();
     await approve(id, 'RETURNED').expect(200);
@@ -289,6 +304,7 @@ mysqlDescribe('Permits with real MySQL', () => {
       (safety.body as { data: { approvals: unknown[] } }).data.approvals,
     ).toHaveLength(2);
   });
+
   it('serializes withdrawal against approval', async () => {
     const id = await create();
     const responses = await Promise.all([
@@ -297,6 +313,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     ]);
     expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
   });
+
   it('does not require enabled basic data for existing permits', async () => {
     const id = await create();
     await call('SAFETY_MANAGER', 'patch', `/work-types/${typeId}`)
@@ -319,6 +336,7 @@ mysqlDescribe('Permits with real MySQL', () => {
         .expect(200);
     }
   });
+
   it('coordinates account restrictions with application creation', async () => {
     const responses = await Promise.all([
       call('OTHER_WORKER', 'post', '/permits').send(input()),
@@ -335,6 +353,7 @@ mysqlDescribe('Permits with real MySQL', () => {
       .send({ status: 1 })
       .expect(200);
   });
+
   it('coordinates new applications with concurrent basic-data disabling', async () => {
     for (const resource of ['work-types', 'work-locations']) {
       const target = resource === 'work-types' ? typeId : locationId;
@@ -357,6 +376,7 @@ mysqlDescribe('Permits with real MySQL', () => {
       }
     }
   });
+
   it('computes expiration without changing status and permits returning expired requests', async () => {
     const id = await create();
     await db.execute(
@@ -374,6 +394,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     ).toMatchObject({ status: 'RETURNED', expired: true });
     await call('WORKER', 'post', `/permits/${id}/resubmit`).expect(409);
   });
+
   async function started() {
     const id = await create();
     await approve(id).expect(200);
@@ -386,12 +407,16 @@ mysqlDescribe('Permits with real MySQL', () => {
     description: '描述',
     severity: 'MAJOR',
   });
+
   it('executes, suspends, resumes and completes with server times', async () => {
     const id = await started();
     const get = async () =>
       (await call('SAFETY_MANAGER', 'get', `/permits/${id}`).expect(200))
         .body as { data: { permit: Permit } };
-    const start = (await get()).data.permit.actualStartAt;
+    const initial = (await get()).data.permit;
+    expect(initial.lastControlByName).toBeNull();
+    expect(initial.lastControlByEmployeeNo).toBeNull();
+    const start = initial.actualStartAt;
     await call('SAFETY_MANAGER', 'post', `/permits/${id}/suspend`)
       .send({ reason: '现场暂停' })
       .expect(200);
@@ -413,11 +438,14 @@ mysqlDescribe('Permits with real MySQL', () => {
       status: 'COMPLETED',
       actualStartAt: start,
       lastControlBy: ids.SAFETY_MANAGER,
+      lastControlByName: `${marker}SAFETY_MANAGER%_`,
+      lastControlByEmployeeNo: `${marker}SAFETY_MANAGER`,
       lastControlReason: '现场确认恢复',
       expired: true,
     });
     expect(p.actualEndAt).not.toBeNull();
   });
+
   it('records patrol and optional suspension, blocks resume and permits termination without deleting hazards', async () => {
     const id = await started();
     const res = await call('SAFETY_MANAGER', 'post', '/hazards')
@@ -450,6 +478,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     );
     expect(rows).toHaveLength(2);
   });
+
   it('does not automatically suspend major patrol hazards and blocks completion', async () => {
     const id = await started();
     const res = await call('SAFETY_MANAGER', 'post', '/hazards')
@@ -462,6 +491,7 @@ mysqlDescribe('Permits with real MySQL', () => {
       .send({ siteCleared: true })
       .expect(409);
   });
+
   it('rolls back patrol insertion if suspension update fails', async () => {
     const id = await started();
     const spy = jest
@@ -482,6 +512,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     ).toHaveLength(0);
     expect((await repository.find(id))!.status).toBe('IN_PROGRESS');
   });
+
   it('serializes duplicate starts and duplicate completions', async () => {
     const id = await create();
     await approve(id).expect(200);
@@ -500,6 +531,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     ]);
     expect(ends.map((r) => r.status).sort()).toEqual([200, 409]);
   });
+
   it('serializes patrol against completion', async () => {
     const id = await started();
     const [patrol, complete] = await Promise.all([
@@ -519,6 +551,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     );
     expect(rows.length).toBe(permit.status === 'COMPLETED' ? 0 : 1);
   });
+
   it('enforces required permit, allowed sources and location consistency in SQL', async () => {
     const id = await started();
     for (const [permitId, source, place] of [

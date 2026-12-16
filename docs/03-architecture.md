@@ -264,3 +264,11 @@ PermitsDataModule 只注册并导出 PermitsRepository，供 PermitsModule 和 H
 调用链：JWT/角色 Guard → Controller/DTO → PermitsService 或 HazardsService → Users/Permits/Hazards Repository → MySQL。写入先锁操作者并复核身份，再锁作业，需要阻断隐患时按 ID 锁隐患；使用锁定读最新状态，取得所需锁后判断许可时间。巡查与可选暂停共用事务连接，失败整体回滚；完成与巡查通过作业行锁串行。已有查询、统一响应和并发错误映射继续复用。
 
 本阶段只同步前端隐患类型和来源文案，不开发执行监管交互；隐患均进入待分配状态，闭环功能仍留后续。
+
+## 12. 作业执行与监管前端（2026-12-16）
+
+- 沿用申请详情及监管列表，不新增路由。详情页协调查询、执行/巡查 mutation 与弹窗；PermitExecutionPanel 展示实际时间、最近管控信息及按角色/状态/许可窗口/未关闭隐患计算的入口。面板每秒更新当前时间以同步窗口边界，不推进持久化状态。
+- PermitExecutionModal 负责完成清理确认及暂停/恢复/终止原因；PermitPatrolModal 固定当前作业及地点，一次登记一条隐患。仅作业中可主动选择同时暂停，明确选择后发送 suspendPermit=true 和 reason；取消选择后不发送原因。重大隐患仅提示现场安全要求，不自动暂停。
+- usePermitExecutionMutation 和 usePermitPatrolMutation 通过 permits API 与 permit-patrol API 使用公共 Axios。成功失效当前 token 下 permits 列表与详情，再关闭弹窗；不乐观更新，不把部分动作响应覆盖完整详情。403 刷新身份，409/404 刷新作业，401 复用统一请求层；异步回调沿用 token 核对。请求及必要刷新期间禁用写操作，失败保留表单。
+- 服务端状态属于 TanStack Query；身份来自 Outlet context；当前弹窗与操作属于 React State，输入属于 Ant Design Form。不增加全局状态或通用工作流。监管列表仅额外展示实际起止时间，所有写操作在详情进行。
+- Permit 查询保留 lastControlBy，补充 nullable lastControlByName/lastControlByEmployeeNo，界面显示姓名（工号）。普通查询 LEFT JOIN users；锁定查询用现有标量子查询方式取管控人字段，保留原作业锁范围。无记录时两字段为 null，不增加数据库字段或独立接口。

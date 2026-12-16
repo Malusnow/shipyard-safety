@@ -2,9 +2,11 @@ import { Button, Space, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
 import type { Permit } from './types';
 import { formatPermitTime, permitStatuses } from './permit-status';
+
 export function getPermitColumns(
   onView: (permit: Permit) => void,
   pendingOnly = false,
+  showActualTimes = false,
 ): TableColumnsType<Permit> {
   return [
     { title: '编号', dataIndex: 'id', width: 80 },
@@ -41,6 +43,20 @@ export function getPermitColumns(
         </Space>
       ),
     },
+    ...(showActualTimes
+      ? [
+          {
+            title: '实际开始时间（上海）',
+            dataIndex: 'actualStartAt',
+            render: (v: string | null) => (v ? formatPermitTime(v) : '—'),
+          },
+          {
+            title: '实际结束时间（上海）',
+            dataIndex: 'actualEndAt',
+            render: (v: string | null) => (v ? formatPermitTime(v) : '—'),
+          },
+        ]
+      : []),
     {
       title: '最近提交时间',
       dataIndex: 'submittedAt',

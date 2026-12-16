@@ -79,7 +79,7 @@ BasicItem={id,name,description,status,createdAt,updatedAt}。名称唯一；类�
 
 ## 4. 作业许可与审批
 
-Permit={id,applicantId,applicantName,workTypeId,workTypeName,locationId,locationName,title,description,safetyMeasures,plannedStartAt,plannedEndAt,actualStartAt,actualEndAt,status,createdAt,submittedAt,updatedAt,lastControlBy,lastControlAt,lastControlReason,expired}。expired 为查询时计算（now >= plannedEndAt），不入库。编号由 ID 生成。Approval={id,permitId,approverId,approverName,result,opinion,createdAt}。
+Permit={id,applicantId,applicantName,workTypeId,workTypeName,locationId,locationName,title,description,safetyMeasures,plannedStartAt,plannedEndAt,actualStartAt,actualEndAt,status,createdAt,submittedAt,updatedAt,lastControlBy,lastControlByName,lastControlByEmployeeNo,lastControlAt,lastControlReason,expired}。expired 为查询时计算（now >= plannedEndAt），不入库。编号由 ID 生成。Approval={id,permitId,approverId,approverName,result,opinion,createdAt}。
 
 | 方法与路径 | 权限 | 请求 | data |
 |---|---|---|---|
@@ -103,6 +103,8 @@ PermitInput={workTypeId,locationId,title,description,safetyMeasures,plannedStart
 申请列表 keyword 最长100字符，按申请标题或申请人姓名包含匹配，`%`、`_` 视为普通字符；类别与地点仍使用独立 ID 筛选。列表按 submittedAt、ID 倒序；详情历史按时间、ID 正序。计划时间按 DATETIME 秒精度存储与判断，输入须含时区。
 
 W 列表及完整详情仅本人申请；非本人整改任务只通过隐患详情取得必要作业上下文，不获得完整作业及审批历史。A 列表及详情范围为当前待审批或本人曾审批的作业；历史详情的审批记录仅本人记录，关联隐患可读用于审批追溯。S 全厂可读；M 不具备业务访问权限。
+
+最近管控信息保留 lastControlBy（用户 ID），新增 lastControlByName（姓名）和 lastControlByEmployeeNo（工号），由查询关联 users 返回。无管控记录时三者为 null，前端展示“暂无管控记录”；有记录时显示“姓名（工号）”。列表、详情及返回 Permit 的动作接口采用相同字段。
 
 ### 4.1 状态及事务
 

@@ -1,12 +1,14 @@
 import { Alert, Button, Table } from 'antd';
 import { getPermitColumns } from '../permit-columns';
 import type { Permit, PermitParams, PageResult } from '../types';
+
 export function PermitTable({
   data,
   loading,
   error,
   params,
   pendingOnly,
+  showActualTimes,
   onRetry,
   onChange,
   onView,
@@ -16,10 +18,12 @@ export function PermitTable({
   error: Error | null;
   params: PermitParams;
   pendingOnly?: boolean;
+  showActualTimes?: boolean;
   onRetry: () => void;
   onChange: (params: PermitParams) => void;
   onView: (permit: Permit) => void;
 }) {
+
   return (
     <>
       {error && (
@@ -32,7 +36,7 @@ export function PermitTable({
       )}
       <Table
         rowKey="id"
-        columns={getPermitColumns(onView, pendingOnly)}
+        columns={getPermitColumns(onView, pendingOnly, showActualTimes)}
         dataSource={data?.items}
         loading={loading}
         scroll={{ x: 1200 }}

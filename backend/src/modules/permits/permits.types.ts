@@ -1,4 +1,5 @@
 import type { permitStatuses } from './dto/permits.dto';
+
 export interface Permit {
   id: number;
   applicantId: number;
@@ -19,10 +20,13 @@ export interface Permit {
   submittedAt: string;
   updatedAt: string;
   lastControlBy: number | null;
+  lastControlByName: string | null;
+  lastControlByEmployeeNo: string | null;
   lastControlAt: string | null;
   lastControlReason: string | null;
   expired: boolean;
 }
+
 export interface Approval {
   id: number;
   permitId: number;

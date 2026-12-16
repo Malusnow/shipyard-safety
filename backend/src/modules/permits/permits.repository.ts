@@ -11,6 +11,7 @@ import type {
   PermitQuery,
 } from './dto/permits.dto';
 import type { Approval, Permit } from './permits.types';
+
 interface PermitRow extends RowDataPacket {
   id: number;
   applicant_id: number;
@@ -31,9 +32,12 @@ interface PermitRow extends RowDataPacket {
   submitted_at: Date;
   updated_at: Date;
   last_control_by: number | null;
+  last_control_by_name: string | null;
+  last_control_by_employee_no: string | null;
   last_control_at: Date | null;
   last_control_reason: string | null;
 }
+
 interface ApprovalRow extends RowDataPacket {
   id: number;
   permit_id: number;
@@ -44,11 +48,14 @@ interface ApprovalRow extends RowDataPacket {
   created_at: Date;
   permit_title: string;
 }
+
 interface CountRow extends RowDataPacket {
   total: number;
 }
+
 const SELECT =
-  'SELECT p.*, u.real_name AS applicant_name, t.name AS work_type_name, l.name AS location_name FROM work_permits p JOIN users u ON u.id=p.applicant_id JOIN work_types t ON t.id=p.work_type_id JOIN work_locations l ON l.id=p.location_id';
+  'SELECT p.*, u.real_name AS applicant_name, t.name AS work_type_name, l.name AS location_name, c.real_name AS last_control_by_name, c.employee_no AS last_control_by_employee_no FROM work_permits p LEFT JOIN users c ON c.id=p.last_control_by JOIN users u ON u.id=p.applicant_id JOIN work_types t ON t.id=p.work_type_id JOIN work_locations l ON l.id=p.location_id';
+
 @Injectable()
 export class PermitsRepository {
   constructor(private readonly database: DatabaseService) {}
@@ -74,7 +81,9 @@ export class PermitsRepository {
       `SELECT p.*,
        (SELECT real_name FROM users WHERE id=p.applicant_id) AS applicant_name,
        (SELECT name FROM work_types WHERE id=p.work_type_id) AS work_type_name,
-       (SELECT name FROM work_locations WHERE id=p.location_id) AS location_name
+       (SELECT name FROM work_locations WHERE id=p.location_id) AS location_name,
+       (SELECT real_name FROM users WHERE id=p.last_control_by) AS last_control_by_name,
+       (SELECT employee_no FROM users WHERE id=p.last_control_by) AS last_control_by_employee_no
        FROM work_permits p WHERE p.id=? FOR UPDATE`,
       [id],
       connection,
@@ -341,6 +350,8 @@ export class PermitsRepository {
       submittedAt: row.submitted_at.toISOString(),
       updatedAt: row.updated_at.toISOString(),
       lastControlBy: row.last_control_by,
+      lastControlByName: row.last_control_by_name,
+      lastControlByEmployeeNo: row.last_control_by_employee_no,
       lastControlAt: row.last_control_at?.toISOString() ?? null,
       lastControlReason: row.last_control_reason,
       expired: Date.now() >= row.planned_end_at.getTime(),
