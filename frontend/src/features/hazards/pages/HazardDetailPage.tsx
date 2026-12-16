@@ -31,6 +31,7 @@ import { HazardReinspectionModal } from '../components/HazardReinspectionModal';
 import { useHazardRectificationMutation } from '../hooks/useHazardRectificationMutation';
 import { useHazardReinspectionMutation } from '../hooks/useHazardReinspectionMutation';
 import type { HazardDetail } from '../types';
+
 export function HazardDetailPage() {
   const id = Number(useParams().id);
   const user = useOutletContext<CurrentUser>();
@@ -46,6 +47,7 @@ export function HazardDetailPage() {
       }
     | null
   >(null);
+
   const query = useHazardDetailQuery(id);
   const mutation = useHazardAssignmentMutation(
     id,
@@ -62,6 +64,8 @@ export function HazardDetailPage() {
     query.data?.hazard.permitId,
     () => setAction(null),
   );
+
+  // 汇总提交与关联数据刷新状态。
   const submitting =
     mutation.isPending ||
     rectificationMutation.isPending ||
@@ -71,6 +75,8 @@ export function HazardDetailPage() {
     queryKey: ['permits', token, 'detail', query.data?.hazard.permitId],
   });
   const busy = submitting || hazardsFetching > 0 || permitFetching > 0;
+
+  // 根据详情来源与当前角色确定返回入口。
   const source: unknown = location.state?.hazardFrom;
   const permitSource: unknown = location.state?.permitFrom;
   const defaultBack =
@@ -97,6 +103,7 @@ export function HazardDetailPage() {
       {permitBack ? '返回作业详情' : '返回列表'}
     </Button>
   );
+
   if (!Number.isInteger(id) || id <= 0 || id > 2147483647)
     return <Result status="404" title="隐患不存在" extra={backButton} />;
   if (query.isPending) return <Spin />;
@@ -118,6 +125,8 @@ export function HazardDetailPage() {
       />
     );
   if (!query.data) return null;
+
+  // 根据隐患状态确定分配操作与最新整改轮次。
   const h = query.data.hazard;
   const availableAction =
     h.status === 'UNASSIGNED' && h.assigneeId === null
@@ -126,6 +135,7 @@ export function HazardDetailPage() {
         ? 'reassign'
         : null;
   const latestAttempt = query.data.attempts.at(-1);
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Flex justify="space-between" align="center" wrap gap={16}>
@@ -179,7 +189,7 @@ export function HazardDetailPage() {
             disabled={busy}
             onClick={() => {
               reinspectionMutation.reset();
-              // 固定本次展示的整改记录，后台刷新不能替换待提交的轮次。
+              // 固定本次复查的整改轮次。
               setAction({
                 type: 'reinspect',
                 rectification: latestAttempt.rectification,

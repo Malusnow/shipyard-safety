@@ -2,6 +2,7 @@ import { Button } from 'antd';
 import type { TableColumnsType } from 'antd';
 import type { ApprovalRecord } from './types';
 import { formatPermitTime } from './permit-status';
+
 export function getApprovalColumns(
   onView: (id: number) => void,
 ): TableColumnsType<ApprovalRecord> {

@@ -13,6 +13,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+
 export const permitStatuses = [
   'PENDING',
   'RETURNED',
@@ -24,18 +25,23 @@ export const permitStatuses = [
   'CANCELLED',
   'TERMINATED',
 ] as const;
+
 const integer = ({ value }: { value: unknown }) =>
   typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+
 const supplied = (_: unknown, value: unknown) => value !== undefined;
+
 export class PermitIdParams {
   @Transform(integer) @IsInt() @Min(1) @Max(2147483647) id!: number;
 }
+
 export class ApprovalQuery {
   @Transform(integer) @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) page = 1;
   @Transform(integer) @IsInt() @Min(1) @Max(100) pageSize = 20;
   @ValidateIf(supplied) @IsIn(['APPROVED', 'RETURNED']) result?:
     'APPROVED' | 'RETURNED';
 }
+
 export class PermitQuery {
   @Transform(integer) @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) page = 1;
   @Transform(integer) @IsInt() @Min(1) @Max(100) pageSize = 20;
@@ -60,6 +66,7 @@ export class PermitQuery {
   @Max(2147483647)
   locationId?: number;
 }
+
 export class EditPermitDto {
   @ValidateIf(supplied)
   @IsString()
@@ -85,6 +92,7 @@ export class EditPermitDto {
   @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/)
   plannedEndAt?: string;
 }
+
 export class CreatePermitDto {
   @IsInt() @Min(1) @Max(2147483647) workTypeId!: number;
   @IsInt() @Min(1) @Max(2147483647) locationId!: number;
@@ -98,11 +106,13 @@ export class CreatePermitDto {
   @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/)
   plannedEndAt!: string;
 }
+
 export class ApprovalHazardDto {
   @IsString() @Matches(/\S/u) @MaxLength(100) title!: string;
   @IsString() @Matches(/\S/u) @MaxLength(10000) description!: string;
   @IsIn(['GENERAL', 'MAJOR']) severity!: 'GENERAL' | 'MAJOR';
 }
+
 export class ApprovePermitDto {
   @IsIn(['APPROVED', 'RETURNED']) result!: 'APPROVED' | 'RETURNED';
   @IsString() @Matches(/\S/u) @MaxLength(10000) opinion!: string;
@@ -112,11 +122,13 @@ export class ApprovePermitDto {
   @Type(() => ApprovalHazardDto)
   hazards?: ApprovalHazardDto[];
 }
+
 export class EmptyPermitActionDto {}
 
 export class ControlPermitDto {
   @IsString() @Matches(/\S/u) @MaxLength(10000) reason!: string;
 }
+
 export class CompletePermitDto {
   @Equals(true) siteCleared!: true;
 }

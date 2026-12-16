@@ -5,6 +5,7 @@ import { DatabaseService } from '../../database/database.service';
 import type { CurrentUser } from '../auth/auth.types';
 import type { HazardQuery, SubmitReinspectionDto } from './dto/hazards.dto';
 import type { HazardFields } from './hazards.types';
+
 interface HazardRow extends RowDataPacket {
   id: number;
   permit_id: number;
@@ -33,6 +34,7 @@ interface HazardRow extends RowDataPacket {
   closed_at: Date | null;
   updated_at: Date;
 }
+
 const HAZARD_SELECT = `SELECT h.*,p.title AS permit_title,p.applicant_id,p.status AS permit_status,
  l.name AS location_name,r.real_name AS reporter_name,r.employee_no AS reporter_employee_no,
  a.real_name AS assignee_name,a.employee_no AS assignee_employee_no,
@@ -40,9 +42,11 @@ const HAZARD_SELECT = `SELECT h.*,p.title AS permit_title,p.applicant_id,p.statu
  FROM hazards h JOIN work_permits p ON p.id=h.permit_id
  JOIN work_locations l ON l.id=h.location_id JOIN users r ON r.id=h.reporter_id
  LEFT JOIN users a ON a.id=h.assignee_id LEFT JOIN users b ON b.id=h.assigned_by`;
+
 interface CountRow extends RowDataPacket {
   total: number;
 }
+
 interface RectificationRow extends RowDataPacket {
   id: number;
   hazard_id: number;
@@ -52,6 +56,7 @@ interface RectificationRow extends RowDataPacket {
   content: string;
   created_at: Date;
 }
+
 interface AttemptRow extends RectificationRow {
   reinspection_id: number | null;
   inspector_id: number;
@@ -61,6 +66,7 @@ interface AttemptRow extends RectificationRow {
   opinion: string;
   inspected_at: Date;
 }
+
 @Injectable()
 export class HazardsRepository {
   constructor(private readonly database: DatabaseService) {}

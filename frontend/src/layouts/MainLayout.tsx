@@ -12,6 +12,7 @@ export function MainLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
 
+  // 清理当前会话并返回登录页。
   function logout() {
     void queryClient.cancelQueries();
     queryClient.clear();

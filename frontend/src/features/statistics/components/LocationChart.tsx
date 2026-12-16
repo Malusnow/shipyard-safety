@@ -1,12 +1,14 @@
 import { Empty } from 'antd';
 import type { StatisticsOverview } from '../types';
 import { StatisticsChart } from './StatisticsChart';
+
 export function LocationChart({
   data,
 }: {
   data: StatisticsOverview['locations'];
 }) {
   if (!data.length) return <Empty description="所选范围内暂无地点隐患数据" />;
+
   return (
     <div className="statistics-location-scroll">
       <StatisticsChart

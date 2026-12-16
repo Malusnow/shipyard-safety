@@ -4,6 +4,7 @@ import { StatisticsRepository } from './statistics.repository';
 import type { StatisticsOverview, StatisticsRange } from './statistics.types';
 
 const DAY = 86400000;
+
 const SHANGHAI_OFFSET = 8 * 3600000;
 
 @Injectable()
@@ -32,11 +33,14 @@ export class StatisticsService {
       throw new BadRequestException(
         '日期范围须为1至366个自然日，且不得晚于今天',
       );
+
     const result = await this.repository.overview(
       new Date(start - SHANGHAI_OFFSET),
       new Date(end + DAY - SHANGHAI_OFFSET),
       granularity,
     );
+
+    // 按统计粒度补齐无新增业务的日期或月份。
     const buckets = new Map(result.trend.map((item) => [item.period, item]));
     const trend: StatisticsOverview['trend'] = [];
     const cursor = new Date(start);
@@ -51,6 +55,7 @@ export class StatisticsService {
       if (granularity === 'day') cursor.setUTCDate(cursor.getUTCDate() + 1);
       else cursor.setUTCMonth(cursor.getUTCMonth() + 1);
     }
+
     return { range, ...result, trend };
   }
 }

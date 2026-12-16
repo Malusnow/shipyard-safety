@@ -7,18 +7,21 @@ import { Button, DatePicker, Form, Select, Space } from 'antd';
 import type { StatisticsParams } from '../types';
 
 dayjs.extend(utc);
+
 dayjs.extend(timezone);
 
 interface FilterValues {
   dates: [Dayjs, Dayjs];
   granularity: StatisticsParams['granularity'];
 }
+
 function formValues(params: StatisticsParams): FilterValues {
   return {
     dates: [dayjs(params.startDate), dayjs(params.endDate)],
     granularity: params.granularity,
   };
 }
+
 export function StatisticsFilterForm({
   initialParams,
   onSearch,
@@ -31,6 +34,7 @@ export function StatisticsFilterForm({
   loading: boolean;
 }) {
   const [form] = Form.useForm<FilterValues>();
+
   return (
     <Form
       form={form}

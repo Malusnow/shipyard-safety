@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../../stores/auth.store';
 import { getHazard } from '../api/hazards.api';
+
 export function useHazardDetailQuery(id: number) {
   const token = useAuthStore((s) => s.token);
   return useQuery({

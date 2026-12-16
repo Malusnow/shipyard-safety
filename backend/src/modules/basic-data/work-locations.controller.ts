@@ -26,6 +26,7 @@ import {
   WorkLocationsIdParams,
 } from './dto/work-locations.dto';
 import { WorkLocationsService } from './work-locations.service';
+
 @Controller('work-locations')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('SAFETY_MANAGER')

@@ -19,7 +19,9 @@ export function DashboardPage({ title }: { title: string }) {
     refetchOnMount: 'always',
     retry: false,
   });
+
   const items = query.data ? getDashboardItems(query.data) : undefined;
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <div>

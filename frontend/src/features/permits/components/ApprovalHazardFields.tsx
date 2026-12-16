@@ -1,4 +1,5 @@
 import { Button, Card, Form, Input, Select, Space } from 'antd';
+
 export function ApprovalHazardFields() {
   return (
     <Form.List name="hazards">

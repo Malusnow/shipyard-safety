@@ -1,5 +1,6 @@
 import { Card, Col, Row, Statistic } from 'antd';
 import type { MetricItem } from '../types';
+
 export function MetricCards({ items }: { items: MetricItem[] }) {
   return (
     <Row gutter={[16, 16]}>

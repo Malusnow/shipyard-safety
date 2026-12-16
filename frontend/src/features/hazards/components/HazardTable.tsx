@@ -3,6 +3,7 @@ import type { PageResult } from '../../permits/types';
 import { formatPermitTime } from '../../permits/permit-status';
 import { hazardSources, hazardStatuses } from '../hazard-status';
 import type { Hazard, HazardParams } from '../types';
+
 export function HazardTable({
   data,
   loading,

@@ -6,6 +6,7 @@ import { DashboardRepository } from '../src/modules/dashboard/dashboard.reposito
 
 const mysqlDescribe =
   process.env.RUN_MYSQL_TESTS === '1' ? describe : describe.skip;
+
 mysqlDescribe('Dashboard real MySQL aggregates', () => {
   it('counts states, approval rounds and current assignees without multiplying records', async () => {
     const module = await Test.createTestingModule({

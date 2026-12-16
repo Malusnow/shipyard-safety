@@ -8,6 +8,7 @@ interface Props {
   onSubmit: (values: ResetPasswordInput) => void;
   onCancel: () => void;
 }
+
 export function ResetPasswordModal({
   user,
   pending,
@@ -16,6 +17,7 @@ export function ResetPasswordModal({
   onCancel,
 }: Props) {
   const [form] = Form.useForm<ResetPasswordInput>();
+
   return (
     <Modal
       centered

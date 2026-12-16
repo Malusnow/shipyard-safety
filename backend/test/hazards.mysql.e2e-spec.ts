@@ -155,6 +155,7 @@ mysqlDescribe('Hazard management with real MySQL', () => {
       reinspection: { inspectorEmployeeNo: string } | null;
     }[];
   }
+
   async function fixture() {
     const permitId = await create();
     await call('APPROVER', 'post', `/permits/${permitId}/approve`)
@@ -170,6 +171,7 @@ mysqlDescribe('Hazard management with real MySQL', () => {
     const records = await hazards.forPermit(permitId);
     return { permitId, id: records[0].id, second: records[1].id };
   }
+
   const assign = (
     id: number,
     assigneeId = ids.OTHER_WORKER,

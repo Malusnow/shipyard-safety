@@ -16,6 +16,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const mutation = useMutation({
     mutationFn: login,
+    // 建立登录会话并缓存当前身份。
     onSuccess: async ({ accessToken, user }) => {
       await queryClient.cancelQueries();
       queryClient.clear();

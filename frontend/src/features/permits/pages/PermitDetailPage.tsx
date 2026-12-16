@@ -42,7 +42,7 @@ export function PermitDetailPage() {
   const location = useLocation();
   const { modal } = App.useApp();
 
-  // 弹窗状态与服务端查询分别管理。
+  // 管理申请编辑、作业执行与巡查弹窗。
   const [editing, setEditing] = useState(false);
   const [executionAction, setExecutionAction] = useState<Exclude<
     PermitExecutionOperation['type'],

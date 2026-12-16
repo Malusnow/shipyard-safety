@@ -1,6 +1,7 @@
 import { Empty } from 'antd';
 import type { StatisticsOverview } from '../types';
 import { StatisticsChart } from './StatisticsChart';
+
 export function SeverityChart({
   data,
 }: {
@@ -8,6 +9,7 @@ export function SeverityChart({
 }) {
   if (data.every((item) => item.hazardCount === 0))
     return <Empty description="所选范围内暂无隐患等级数据" />;
+
   return (
     <StatisticsChart
       label="一般隐患与重大隐患分布"

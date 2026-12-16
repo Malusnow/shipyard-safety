@@ -7,8 +7,10 @@ import type { App } from 'supertest/types';
 import { DatabaseService } from '../src/database/database.service';
 import { UsersModule } from '../src/modules/users/users.module';
 import { UsersService } from '../src/modules/users/users.service';
+
 const body = (response: { body: unknown }) =>
   response.body as { code: string; data: unknown };
+
 const row = {
   id: 1,
   employee_no: 'admin',
@@ -20,6 +22,7 @@ const row = {
   created_at: new Date(),
   updated_at: new Date(),
 };
+
 describe('Users API', () => {
   let app: INestApplication<App>;
   let token: string;
@@ -40,6 +43,7 @@ describe('Users API', () => {
       .patch(path)
       .set('Authorization', `Bearer ${token}`)
       .send(body);
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [
@@ -61,6 +65,7 @@ describe('Users API', () => {
     await app.init();
     token = await module.get(JwtService).signAsync({ sub: 1 });
   });
+
   beforeEach(() => {
     jest.clearAllMocks();
     execute.mockResolvedValue([row]);
@@ -75,15 +80,18 @@ describe('Users API', () => {
     users.update.mockResolvedValue({ id: 2 });
     users.resetPassword.mockResolvedValue(null);
   });
+
   afterAll(async () => {
     await app.close();
   });
+
   it('requires authentication', async () => {
     expect(
       body(await request(app.getHttpServer()).get('/api/users').expect(401))
         .code,
     ).toBe('UNAUTHORIZED');
   });
+
   it.each(['/api/users', '/api/roles'])(
     'rejects non-admins: %s',
     async (path) => {
@@ -91,6 +99,7 @@ describe('Users API', () => {
       expect(body(await get(path).expect(403)).code).toBe('FORBIDDEN');
     },
   );
+
   it('parses query parameters including status zero', async () => {
     await get(
       '/api/users?page=2&pageSize=5&status=0&roleId=1&keyword=test',
@@ -103,6 +112,7 @@ describe('Users API', () => {
       keyword: 'test',
     });
   });
+
   it.each([
     'page=0',
     'pageSize=101',
@@ -121,9 +131,11 @@ describe('Users API', () => {
     );
     expect(users.list).not.toHaveBeenCalled();
   });
+
   it('returns roles', async () => {
     expect(body(await get('/api/roles').expect(200)).data).toEqual([]);
   });
+
   it('creates users with 201', async () => {
     await request(app.getHttpServer())
       .post('/api/users')
@@ -140,6 +152,7 @@ describe('Users API', () => {
       expect.objectContaining({ employeeNo: 'test' }),
     );
   });
+
   it.each([
     { realName: null },
     { roleId: '1' },
@@ -151,12 +164,14 @@ describe('Users API', () => {
     await patch(body).expect(400);
     expect(users.update).not.toHaveBeenCalled();
   });
+
   it.each(['0', '-1', '1.5', 'abc', '2147483648'])(
     'rejects invalid ID: %s',
     async (id) => {
       await patch({ status: 0 }, `/api/users/${id}`).expect(400);
     },
   );
+
   it('passes identity and allowed fields', async () => {
     await patch({ status: 0, realName: '姓名' }).expect(200);
     expect(users.update).toHaveBeenCalledWith(1, 2, {
@@ -164,12 +179,14 @@ describe('Users API', () => {
       realName: '姓名',
     });
   });
+
   it.each(['short', ' '.repeat(8), '密'.repeat(25)])(
     'rejects invalid password',
     async (newPassword) => {
       await patch({ newPassword }, '/api/users/2/password').expect(400);
     },
   );
+
   it('returns null after password reset', async () => {
     expect(
       body(
@@ -180,6 +197,7 @@ describe('Users API', () => {
       ).data,
     ).toBeNull();
   });
+
   it.each([
     { code: 'ER_DUP_ENTRY', expected: 'DUPLICATE' },
     { code: 'ER_LOCK_DEADLOCK', expected: 'CONFLICT' },
@@ -190,6 +208,7 @@ describe('Users API', () => {
     expect(body(response).code).toBe(expected);
     expect(JSON.stringify(response.body)).not.toContain('secret');
   });
+
   it.each([
     {
       exception: new HttpException('参数错误', 400),
@@ -272,6 +291,7 @@ describe('Users API', () => {
       }
     },
   );
+
   it('hides server details', async () => {
     users.list.mockRejectedValueOnce(new Error('secret SQL'));
     expect((await get('/api/users').expect(500)).body).toEqual({

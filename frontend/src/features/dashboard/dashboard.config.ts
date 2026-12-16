@@ -95,6 +95,7 @@ export const dashboardConfig: {
   },
 };
 
+// 将角色指标映射为展示项并筛选非零待办。
 function buildItems<K extends string>(
   counts: Record<K, number>,
   config: {

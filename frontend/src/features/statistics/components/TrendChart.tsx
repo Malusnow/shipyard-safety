@@ -1,9 +1,11 @@
 import { Empty } from 'antd';
 import type { StatisticsOverview } from '../types';
 import { StatisticsChart } from './StatisticsChart';
+
 export function TrendChart({ data }: { data: StatisticsOverview['trend'] }) {
   if (!data.some((item) => item.permitCount > 0 || item.hazardCount > 0))
     return <Empty description="所选范围内暂无新增申请及隐患" />;
+
   return (
     <StatisticsChart
       label="作业申请与隐患登记趋势"

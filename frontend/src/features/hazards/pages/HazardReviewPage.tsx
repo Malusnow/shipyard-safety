@@ -5,6 +5,7 @@ import { HazardFilterForm } from '../components/HazardFilterForm';
 import { HazardTable } from '../components/HazardTable';
 import { useHazardsQuery } from '../hooks/useHazardsQuery';
 import type { HazardParams } from '../types';
+
 export function HazardReviewPage({ title }: { title: string }) {
   const navigate = useNavigate();
   const defaults: HazardParams = {
@@ -14,6 +15,7 @@ export function HazardReviewPage({ title }: { title: string }) {
   };
   const [params, setParams] = useState<HazardParams>(defaults);
   const query = useHazardsQuery(params);
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Typography.Title level={2}>{title}</Typography.Title>

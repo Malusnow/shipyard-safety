@@ -7,6 +7,7 @@ import { StatisticsRepository } from '../src/modules/statistics/statistics.repos
 
 const mysqlDescribe =
   process.env.RUN_MYSQL_TESTS === '1' ? describe : describe.skip;
+
 mysqlDescribe('Statistics real MySQL', () => {
   it('aggregates independent cohorts, boundaries, disabled dimensions and multi-round closure without duplicates', async () => {
     const module = await Test.createTestingModule({

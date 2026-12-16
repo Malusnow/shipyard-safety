@@ -15,6 +15,7 @@ type Props = {
 export function UserFormModal(props: Props) {
   const [form] = Form.useForm<CreateUserInput>();
   const isSelf = props.mode === 'edit' && props.user.id === props.currentUserId;
+
   function submit(values: CreateUserInput) {
     if (props.mode === 'create') {
       props.onSubmit({
@@ -35,6 +36,7 @@ export function UserFormModal(props: Props) {
     }
     props.onSubmit(input);
   }
+
   return (
     <Modal
       centered

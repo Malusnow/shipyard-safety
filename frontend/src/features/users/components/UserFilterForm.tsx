@@ -7,6 +7,7 @@ interface Props {
   onSearch: (values: UserFilters) => void;
   onReset: () => void;
 }
+
 export function UserFilterForm({
   roles,
   rolesLoading,
@@ -14,6 +15,7 @@ export function UserFilterForm({
   onReset,
 }: Props) {
   const [form] = Form.useForm<UserFilters>();
+
   return (
     <Form
       form={form}

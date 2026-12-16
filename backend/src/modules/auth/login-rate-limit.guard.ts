@@ -13,6 +13,7 @@ export class LoginRateLimitGuard implements CanActivate {
     { count: number; expiresAt: number }
   >();
 
+  // 按来源 IP 限制一分钟内的登录请求次数。
   canActivate(context: ExecutionContext): boolean {
     const now = Date.now();
     for (const [ip, attempt] of this.attempts) {

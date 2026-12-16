@@ -4,6 +4,7 @@ export const hazardStatuses = {
   PENDING_REINSPECTION: '待复查',
   CLOSED: '已关闭',
 };
+
 export const hazardSources = {
   APPROVAL: '作业前检查',
   WORK_PATROL: '作业中巡查',

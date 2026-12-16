@@ -21,7 +21,7 @@ export function PermitExecutionPanel({
 }) {
   const { modal } = App.useApp();
 
-  // 让已打开页面在许可窗口边界更新入口，不改变服务端状态。
+  // 定时更新许可窗口内的操作入口。
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);

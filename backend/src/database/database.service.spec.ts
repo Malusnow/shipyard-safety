@@ -1,7 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { createPool } from 'mysql2/promise';
 import { DatabaseService } from './database.service';
+
 jest.mock('mysql2/promise', () => ({ createPool: jest.fn() }));
+
 describe('DatabaseService transactions', () => {
   const connection = {
     query: jest.fn(),
@@ -11,6 +13,7 @@ describe('DatabaseService transactions', () => {
     release: jest.fn(),
   };
   let database: DatabaseService;
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(createPool).mockReturnValue({
@@ -20,6 +23,7 @@ describe('DatabaseService transactions', () => {
       getOrThrow: () => 'test',
     } as unknown as ConfigService);
   });
+
   it('commits and releases on success', async () => {
     await expect(
       database.transaction(() => Promise.resolve('result')),
@@ -28,6 +32,7 @@ describe('DatabaseService transactions', () => {
     expect(connection.rollback).not.toHaveBeenCalled();
     expect(connection.release).toHaveBeenCalledTimes(1);
   });
+
   it('rolls back and releases on failure', async () => {
     const error = new Error('failed');
     await expect(
@@ -37,6 +42,7 @@ describe('DatabaseService transactions', () => {
     expect(connection.rollback).toHaveBeenCalledTimes(1);
     expect(connection.release).toHaveBeenCalledTimes(1);
   });
+
   it('starts an explicit read-only repeatable-read snapshot and releases it', async () => {
     await expect(
       database.readSnapshot(() => Promise.resolve('snapshot')),
@@ -48,6 +54,7 @@ describe('DatabaseService transactions', () => {
     expect(connection.commit).toHaveBeenCalledTimes(1);
     expect(connection.release).toHaveBeenCalledTimes(1);
   });
+
   it('rolls back a failed snapshot without swallowing errors', async () => {
     const error = new Error('aggregate failed');
     await expect(

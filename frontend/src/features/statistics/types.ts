@@ -3,6 +3,7 @@ export interface StatisticsParams {
   endDate: string;
   granularity: 'day' | 'month';
 }
+
 export interface StatisticsOverview {
   range: StatisticsParams & { timezone: 'Asia/Shanghai' };
   summary: {

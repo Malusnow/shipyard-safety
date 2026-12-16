@@ -2,8 +2,11 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import type { PermitStatus } from './types';
+
 dayjs.extend(utc);
+
 dayjs.extend(timezone);
+
 export const permitStatuses: Record<
   PermitStatus,
   { label: string; color: string }
@@ -18,7 +21,9 @@ export const permitStatuses: Record<
   CANCELLED: { label: '已取消', color: 'default' },
   TERMINATED: { label: '已终止', color: 'error' },
 };
+
 export function formatPermitTime(value: string) {
   return dayjs(value).tz('Asia/Shanghai').format('YYYY-MM-DD HH:mm:ss');
 }
+
 export { dayjs };

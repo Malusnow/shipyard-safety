@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Button, Select, Spin } from 'antd';
 import { useAssigneesQuery } from '../hooks/useAssigneesQuery';
+
 export interface AssigneeValue {
   value: number;
   label: string;
 }
+
 export function AssigneeSelect({
   value,
   onChange,
@@ -16,10 +18,13 @@ export function AssigneeSelect({
 }) {
   const [search, setSearch] = useState('');
   const [keyword, setKeyword] = useState('');
+
+  // 防抖查询整改责任人。
   useEffect(() => {
     const timer = setTimeout(() => setKeyword(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
+
   const query = useAssigneesQuery(keyword);
   const options =
     query.data?.pages.flatMap((p) =>
@@ -28,8 +33,11 @@ export function AssigneeSelect({
         label: `${person.realName}（${person.employeeNo}）`,
       })),
     ) ?? [];
+
+  // 将已选责任人补入当前搜索结果。
   if (value && !options.some((option) => option.value === value.value))
     options.unshift(value);
+
   return (
     <Select
       labelInValue

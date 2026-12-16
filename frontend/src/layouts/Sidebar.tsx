@@ -17,6 +17,7 @@ export function Sidebar({ role, collapsed }: SidebarProps) {
   const visiblePaths: string[] = [];
   const groups: { key: string; paths: string[] }[] = [];
 
+  // 按角色生成可见菜单及分组。
   for (const route of appRoutes) {
     if (route.kind === 'group') {
       const children = route.children.filter(
@@ -42,6 +43,7 @@ export function Sidebar({ role, collapsed }: SidebarProps) {
     }
   }
 
+  // 根据当前路由与详情来源定位菜单。
   const matchedRoute = matchRoutes(pageRoutes, pathname)?.[0].route;
   const source: unknown = state?.permitFrom;
   const sourceRoute = typeof source === 'string'
@@ -64,6 +66,7 @@ export function Sidebar({ role, collapsed }: SidebarProps) {
     ? [activePath]
     : [];
   const activeGroup = groups.find((group) => group.paths.includes(selectedKeys[0]));
+
   const [expansion, setExpansion] = useState({
     pathname,
     role,
@@ -71,7 +74,7 @@ export function Sidebar({ role, collapsed }: SidebarProps) {
     keys: activeGroup ? [activeGroup.key] : [],
   });
 
-  // URL、角色或折叠状态变化时恢复定位；同一页面允许用户手动收起。
+  // 管理菜单分组的自动展开与手动收起。
   let openKeys = expansion.keys;
   if (
     expansion.pathname !== pathname ||

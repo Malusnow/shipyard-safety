@@ -28,6 +28,7 @@ import {
   HazardQuery,
   CreateHazardDto,
 } from './dto/hazards.dto';
+
 @Controller('hazards')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UseFilters(ApiExceptionFilter)

@@ -5,10 +5,12 @@ import { PermitFilterForm } from '../components/PermitFilterForm';
 import { PermitTable } from '../components/PermitTable';
 import { usePermitsQuery } from '../hooks/usePermitsQuery';
 import type { PermitParams } from '../types';
+
 export function MyPermitsPage({ title }: { title: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useState<PermitParams>({ page: 1, pageSize: 20 });
   const query = usePermitsQuery(params);
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Flex justify="space-between" align="center">

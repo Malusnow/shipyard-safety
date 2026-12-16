@@ -4,6 +4,7 @@ export interface StatisticsRange {
   timezone: 'Asia/Shanghai';
   granularity: 'day' | 'month';
 }
+
 export interface StatisticsOverview {
   range: StatisticsRange;
   summary: {

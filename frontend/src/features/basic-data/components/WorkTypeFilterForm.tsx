@@ -8,6 +8,7 @@ interface Props {
 
 export function WorkTypeFilterForm({ onSearch, onReset }: Props) {
   const [form] = Form.useForm<BasicDataFilters>();
+
   return (
     <Form
       form={form}

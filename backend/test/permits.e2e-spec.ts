@@ -8,6 +8,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { PermitsModule } from '../src/modules/permits/permits.module';
 import { HazardsService } from '../src/modules/hazards/hazards.service';
 import { PermitsService } from '../src/modules/permits/permits.service';
+
 const input = {
   workTypeId: 1,
   locationId: 1,
@@ -17,6 +18,7 @@ const input = {
   plannedStartAt: '2099-01-01T00:00:00+08:00',
   plannedEndAt: '2099-01-02T00:00:00+08:00',
 };
+
 describe('Permits HTTP boundary', () => {
   let app: INestApplication<App>, token: string;
   const actor = {
@@ -44,6 +46,7 @@ describe('Permits HTTP boundary', () => {
     cancel: jest.fn(),
     resubmit: jest.fn(),
   };
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [
@@ -67,11 +70,13 @@ describe('Permits HTTP boundary', () => {
     await app.init();
     token = await module.get(JwtService).signAsync({ sub: 1 });
   });
+
   beforeEach(() => {
     jest.clearAllMocks();
     db.execute.mockResolvedValue([actor]);
     service.create.mockResolvedValue({ id: 2 });
   });
+
   afterAll(async () => {
     await app.close();
   });
@@ -79,9 +84,11 @@ describe('Permits HTTP boundary', () => {
     request(app.getHttpServer())
       [method](`/api/permits${path}`)
       .set('Authorization', `Bearer ${token}`);
+
   it('requires authentication', async () => {
     await request(app.getHttpServer()).get('/api/permits').expect(401);
   });
+
   it.each(['ADMIN', 'APPROVER', 'SAFETY_MANAGER'])(
     'rejects create by %s',
     async (role) => {
@@ -90,6 +97,7 @@ describe('Permits HTTP boundary', () => {
       expect(service.create).not.toHaveBeenCalled();
     },
   );
+
   it('creates with authenticated identity and timezone input', async () => {
     await call('post').send(input).expect(201);
     expect(service.create).toHaveBeenCalledWith(
@@ -97,6 +105,7 @@ describe('Permits HTTP boundary', () => {
       expect.objectContaining(input),
     );
   });
+
   it.each([
     { applicantId: 2 },
     { status: 'APPROVED' },
@@ -111,6 +120,7 @@ describe('Permits HTTP boundary', () => {
       .expect(400);
     expect(service.create).not.toHaveBeenCalled();
   });
+
   it.each([
     { workTypeId: 2 },
     { locationId: 2 },
@@ -119,6 +129,7 @@ describe('Permits HTTP boundary', () => {
   ])('rejects edit fields %j', async (body) => {
     await call('patch', '/2').send(body).expect(400);
   });
+
   it.each([
     '/0',
     '/1.5',
@@ -130,6 +141,7 @@ describe('Permits HTTP boundary', () => {
   ])('rejects path/query %s', async (path) => {
     await call('get', path).expect(400);
   });
+
   it('passes pagination and independent filters', async () => {
     await call('get', '?keyword=%25_&workTypeId=2&locationId=3&page=2').expect(
       200,
@@ -145,6 +157,7 @@ describe('Permits HTTP boundary', () => {
       }),
     );
   });
+
   it.each(['withdraw', 'cancel', 'resubmit'])(
     'accepts empty %s body and rejects server fields',
     async (action) => {
@@ -154,6 +167,7 @@ describe('Permits HTTP boundary', () => {
         .expect(400);
     },
   );
+
   it.each([
     { result: 'RETURNED', opinion: ' ' },
     { result: 'OTHER', opinion: '意见' },
@@ -179,6 +193,7 @@ describe('Permits HTTP boundary', () => {
     db.execute.mockResolvedValue([{ ...actor, role_code: 'APPROVER' }]);
     await call('post', '/2/approve').send(body).expect(400);
   });
+
   it('allows approvals history only for approvers', async () => {
     await request(app.getHttpServer())
       .get('/api/approvals/mine')
@@ -190,6 +205,7 @@ describe('Permits HTTP boundary', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
   });
+
   it('exposes execution but restricts patrol to safety managers', async () => {
     await call('post', '/2/start').expect(200);
     await request(app.getHttpServer())
@@ -198,16 +214,19 @@ describe('Permits HTTP boundary', () => {
       .send({})
       .expect(403);
   });
+
   it.each([false, 'true', 1, null, undefined])(
     'requires explicit site clearance %s',
     async (siteCleared) => {
       await call('post', '/2/complete').send({ siteCleared }).expect(400);
     },
   );
+
   it('accepts clearance and rejects extra action fields', async () => {
     await call('post', '/2/complete').send({ siteCleared: true }).expect(200);
     await call('post', '/2/start').send({ status: 'IN_PROGRESS' }).expect(400);
   });
+
   it.each(['suspend', 'resume', 'terminate'])(
     'requires safety manager and reason for %s',
     async (action) => {
@@ -217,6 +236,7 @@ describe('Permits HTTP boundary', () => {
       await call('post', `/2/${action}`).send({ reason: '原因' }).expect(200);
     },
   );
+
   it.each([
     {},
     { permitId: null },
@@ -241,6 +261,7 @@ describe('Permits HTTP boundary', () => {
       .expect(400);
     expect(patrol.create).not.toHaveBeenCalled();
   });
+
   it('accepts explicit patrol suspension', async () => {
     db.execute.mockResolvedValue([{ ...actor, role_code: 'SAFETY_MANAGER' }]);
     const body = {

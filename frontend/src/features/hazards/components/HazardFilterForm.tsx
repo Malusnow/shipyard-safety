@@ -2,7 +2,9 @@ import { Button, Form, Input, InputNumber, Select, Space } from 'antd';
 import { useWorkLocationOptionsQuery } from '../../basic-data/hooks/useWorkLocationsQuery';
 import { hazardStatuses } from '../hazard-status';
 import type { HazardParams } from '../types';
+
 type Filters = Omit<HazardParams, 'page' | 'pageSize' | 'scope'>;
+
 export function HazardFilterForm({
   defaultStatus,
   filters,
@@ -18,6 +20,7 @@ export function HazardFilterForm({
 }) {
   const [form] = Form.useForm<Filters>();
   const locations = useWorkLocationOptionsQuery();
+
   return (
     <Form
       form={form}

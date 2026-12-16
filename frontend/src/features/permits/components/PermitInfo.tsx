@@ -1,6 +1,7 @@
 import { Descriptions, Typography } from 'antd';
 import type { Permit } from '../types';
 import { formatPermitTime } from '../permit-status';
+
 export function PermitInfo({ permit: p }: { permit: Permit }) {
   return (
     <>

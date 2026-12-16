@@ -1,6 +1,7 @@
 import { Modal } from 'antd';
 import { PermitForm } from './PermitForm';
 import type { Permit, EditablePermitInput } from '../types';
+
 export function PermitEditModal(props: {
   permit: Permit;
   pending: boolean;

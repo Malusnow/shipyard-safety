@@ -23,6 +23,7 @@ describe('PATCH /api/auth/password', () => {
       .patch('/api/auth/password')
       .auth(token, { type: 'bearer' })
       .send(body);
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [
@@ -42,6 +43,7 @@ describe('PATCH /api/auth/password', () => {
     await app.init();
     token = app.get(JwtService).sign({ sub: 7 });
   });
+
   beforeEach(async () => {
     jest.clearAllMocks();
     passwordHash = await hash('old-password', 4);
@@ -72,9 +74,11 @@ describe('PATCH /api/auth/password', () => {
       },
     );
   });
+
   afterAll(async () => {
     await app.close();
   });
+
   it('updates only the authenticated account and keeps its token valid', async () => {
     await change({
       oldPassword: 'old-password',
@@ -103,6 +107,7 @@ describe('PATCH /api/auth/password', () => {
       .send({ employeeNo: 'test', password: 'old-password' })
       .expect(401);
   });
+
   it.each([
     ['wrong-password', 'new-password', 'OLD_PASSWORD_INCORRECT'],
     ['old-password', 'old-password', 'PASSWORD_UNCHANGED'],
@@ -116,6 +121,7 @@ describe('PATCH /api/auth/password', () => {
       expect(connection.execute).toHaveBeenCalledTimes(1);
     },
   );
+
   it.each([
     {},
     { oldPassword: 'old-password', newPassword: 'short' },
@@ -126,6 +132,7 @@ describe('PATCH /api/auth/password', () => {
     await change(body).expect(400);
     expect(transaction).not.toHaveBeenCalled();
   });
+
   it('rejects a user disabled after guard authentication', async () => {
     connection.execute.mockResolvedValue([
       [{ id: 7, status: 0, password_hash: passwordHash }],
@@ -135,6 +142,7 @@ describe('PATCH /api/auth/password', () => {
       newPassword: 'new-password',
     }).expect(401);
   });
+
   it('maps lock conflicts to 409', async () => {
     connection.execute.mockRejectedValue({ code: 'ER_LOCK_WAIT_TIMEOUT' });
     const response = await change({
@@ -143,6 +151,7 @@ describe('PATCH /api/auth/password', () => {
     }).expect(409);
     expect((response.body as { code: string }).code).toBe('CONFLICT');
   });
+
   it('requires authentication', async () => {
     await request(app.getHttpServer())
       .patch('/api/auth/password')

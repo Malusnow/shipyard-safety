@@ -11,6 +11,7 @@ import type { Response } from 'express';
 export class LoginExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(LoginExceptionFilter.name);
 
+  // 转换登录异常并输出统一错误响应。
   catch(exception: unknown, host: ArgumentsHost): void {
     const status =
       exception instanceof HttpException ? exception.getStatus() : 500;

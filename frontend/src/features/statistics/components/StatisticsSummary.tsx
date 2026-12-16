@@ -13,6 +13,7 @@ function durationText(seconds: number | null) {
           : [seconds, '秒'];
   return `${Number(Number(amount).toFixed(2))}${unit}`;
 }
+
 export function StatisticsSummary({
   summary,
 }: {

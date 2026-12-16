@@ -6,9 +6,12 @@ import { HazardFilterForm } from '../components/HazardFilterForm';
 import { HazardTable } from '../components/HazardTable';
 import { useHazardsQuery } from '../hooks/useHazardsQuery';
 import type { HazardParams } from '../types';
+
 export function HazardsPage({ title }: { title: string }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // 从 URL 恢复筛选与分页条件。
   const rawStatus = searchParams.get('status');
   const status = Object.keys(hazardStatuses).find(
     (value) => value === rawStatus,
@@ -27,6 +30,8 @@ export function HazardsPage({ title }: { title: string }) {
     locationId: Number(searchParams.get('locationId')) || undefined,
     permitId: Number(searchParams.get('permitId')) || undefined,
   };
+
+  // 清除 URL 中无效的隐患状态。
   useEffect(() => {
     if (rawStatus !== null && !status) {
       setSearchParams(
@@ -39,6 +44,7 @@ export function HazardsPage({ title }: { title: string }) {
       );
     }
   }, [rawStatus, status, setSearchParams]);
+
   function setParams(next: HazardParams) {
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(next)) {
@@ -46,7 +52,9 @@ export function HazardsPage({ title }: { title: string }) {
     }
     setSearchParams(search);
   }
+
   const query = useHazardsQuery(params);
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Typography.Title level={2}>{title}</Typography.Title>

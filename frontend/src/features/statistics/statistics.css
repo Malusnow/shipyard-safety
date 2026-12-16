@@ -1,9 +1,13 @@
+/* 设置统计筛选项间距。 */
 .statistics-filter {
   gap: 12px;
 }
+
+/* 设置统计图表横向滚动与地点列表的限高滚动。 */
 .statistics-chart-scroll {
   overflow-x: auto;
 }
+
 .statistics-location-scroll {
   max-height: 430px;
   overflow-y: auto;

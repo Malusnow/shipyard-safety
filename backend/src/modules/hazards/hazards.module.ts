@@ -6,6 +6,7 @@ import { HazardsService } from './hazards.service';
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../database/database.module';
 import { HazardsRepository } from './hazards.repository';
+
 @Module({
   imports: [DatabaseModule, AuthModule, UsersModule, PermitsDataModule],
   controllers: [HazardsController],

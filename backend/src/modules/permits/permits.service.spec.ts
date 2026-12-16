@@ -7,7 +7,9 @@ import { WorkLocationsRepository } from '../basic-data/work-locations.repository
 import { HazardsRepository } from '../hazards/hazards.repository';
 import type { CurrentUser } from '../auth/auth.types';
 import type { Permit } from './permits.types';
+
 const worker = { id: 1, status: 1, roleCode: 'WORKER' } as CurrentUser;
+
 const input = {
   workTypeId: 1,
   locationId: 1,
@@ -17,6 +19,7 @@ const input = {
   plannedStartAt: '2099-01-01T00:00:00Z',
   plannedEndAt: '2099-01-02T00:00:00Z',
 };
+
 describe('PermitsService', () => {
   const connection = {};
   const repo = {
@@ -54,6 +57,7 @@ describe('PermitsService', () => {
     hazards as unknown as HazardsRepository,
   );
   let permit: Permit;
+
   beforeEach(() => {
     jest.resetAllMocks();
     database.transaction.mockImplementation((work) => work(connection));
@@ -68,6 +72,7 @@ describe('PermitsService', () => {
     hazards.hasOpen.mockResolvedValue(false);
     hazards.forPermit.mockResolvedValue([]);
   });
+
   it('locks user then basic data before creating', async () => {
     await service.create(1, input);
     expect(users.lockUsers.mock.invocationCallOrder[0]).toBeLessThan(
@@ -78,6 +83,7 @@ describe('PermitsService', () => {
     );
     expect(repo.create).toHaveBeenCalledWith(1, input, connection);
   });
+
   it.each([null, { status: 0 }, { status: 1, roleCode: 'APPROVER' }])(
     'rejects latest actor %j',
     async (actor) => {
@@ -86,6 +92,7 @@ describe('PermitsService', () => {
       expect(repo.create).not.toHaveBeenCalled();
     },
   );
+
   it('rejects disabled basic data only for new applications', async () => {
     types.lockById.mockResolvedValue({ status: 0 });
     await expect(service.create(1, input)).rejects.toThrow();
@@ -93,6 +100,7 @@ describe('PermitsService', () => {
     await service.resubmit(1, 2);
     expect(repo.status).toHaveBeenCalledWith(2, 'PENDING', connection);
   });
+
   it.each(['2000-01-01T00:00:00Z', '2098-01-01T00:00:00Z'])(
     'rejects invalid end %s',
     async (end) => {
@@ -101,10 +109,12 @@ describe('PermitsService', () => {
       ).rejects.toThrow();
     },
   );
+
   it('checks ownership before action state', async () => {
     permit.applicantId = 8;
     await expect(service.withdraw(1, 2)).rejects.toMatchObject({ status: 404 });
   });
+
   it('allows editing with open hazards, not resubmission', async () => {
     permit.status = 'RETURNED';
     hazards.hasOpen.mockResolvedValue(true);
@@ -114,6 +124,7 @@ describe('PermitsService', () => {
       response: { code: 'OPEN_HAZARDS' },
     });
   });
+
   it('validates merged edit times', async () => {
     permit.status = 'RETURNED';
     await expect(
@@ -121,9 +132,11 @@ describe('PermitsService', () => {
     ).rejects.toThrow();
     expect(repo.edit).not.toHaveBeenCalled();
   });
+
   it('rejects empty edit', async () => {
     await expect(service.edit(1, 2, {})).rejects.toThrow();
   });
+
   it.each(['APPROVED', 'CANCELLED', 'IN_PROGRESS'] as const)(
     'rejects edit and withdraw from %s',
     async (status) => {
@@ -132,6 +145,7 @@ describe('PermitsService', () => {
       await expect(service.withdraw(1, 2)).rejects.toThrow();
     },
   );
+
   it.each(['PENDING', 'RETURNED', 'WITHDRAWN', 'APPROVED'] as const)(
     'cancels %s without touching hazards',
     async (status) => {
@@ -141,10 +155,12 @@ describe('PermitsService', () => {
       expect(hazards.hasOpen).not.toHaveBeenCalled();
     },
   );
+
   it('rejects cancelling started work', async () => {
     permit.status = 'IN_PROGRESS';
     await expect(service.cancel(1, 2)).rejects.toThrow();
   });
+
   it('approval requires unexpired permit and closed hazards', async () => {
     users.findById.mockResolvedValue({ ...worker, roleCode: 'APPROVER' });
     hazards.hasOpen.mockResolvedValue(true);
@@ -157,6 +173,7 @@ describe('PermitsService', () => {
     ).rejects.toMatchObject({ response: { code: 'PERMIT_EXPIRED' } });
     expect(repo.approve).not.toHaveBeenCalled();
   });
+
   it('returns expired applications and writes hazards with server context', async () => {
     users.findById.mockResolvedValue({ ...worker, roleCode: 'APPROVER' });
     permit.plannedEndAt = '2000-01-01T00:00:00Z';
@@ -182,6 +199,7 @@ describe('PermitsService', () => {
     );
     expect(repo.status).toHaveBeenCalledWith(2, 'RETURNED', connection);
   });
+
   it('does not advance when hazard insert fails', async () => {
     users.findById.mockResolvedValue({ ...worker, roleCode: 'APPROVER' });
     hazards.createApproval.mockRejectedValue(new Error('insert failed'));
@@ -194,6 +212,7 @@ describe('PermitsService', () => {
     ).rejects.toThrow('insert failed');
     expect(repo.status).not.toHaveBeenCalled();
   });
+
   it('rejects approval with hazards and repeated approval', async () => {
     await expect(
       service.approve(1, 2, {
@@ -208,6 +227,7 @@ describe('PermitsService', () => {
       service.approve(1, 2, { result: 'APPROVED', opinion: '意见' }),
     ).rejects.toThrow();
   });
+
   it('limits historical approval detail to own records', async () => {
     permit.status = 'APPROVED';
     repo.hasApproval.mockResolvedValue(true);
@@ -218,6 +238,7 @@ describe('PermitsService', () => {
       service.detail({ ...worker, roleCode: 'APPROVER' }, 2),
     ).rejects.toMatchObject({ status: 404 });
   });
+
   it('starts only inside the permit window and locks in order', async () => {
     permit.status = 'APPROVED';
     await expect(service.execute(1, 2, 'start')).rejects.toMatchObject({
@@ -233,6 +254,7 @@ describe('PermitsService', () => {
       hazards.hasOpen.mock.invocationCallOrder.at(-1)!,
     );
   });
+
   it.each(['start', 'complete', 'resume'] as const)(
     'blocks %s with open hazards',
     async (action) => {
@@ -256,6 +278,7 @@ describe('PermitsService', () => {
       expect(repo.control).not.toHaveBeenCalled();
     },
   );
+
   it('allows expired completion but rejects expired start and resume', async () => {
     permit.plannedStartAt = '2000-01-01T00:00:00Z';
     permit.plannedEndAt = '2000-01-02T00:00:00Z';
@@ -272,6 +295,7 @@ describe('PermitsService', () => {
       { response: { code: 'PERMIT_EXPIRED' } },
     );
   });
+
   it('enforces ownership, role and suspended completion rules', async () => {
     permit.status = 'APPROVED';
     permit.applicantId = 8;
@@ -287,6 +311,7 @@ describe('PermitsService', () => {
       status: 409,
     });
   });
+
   it.each(['suspend', 'terminate'] as const)(
     'allows %s despite expiry and hazards',
     async (action) => {
@@ -309,6 +334,7 @@ describe('PermitsService', () => {
       expect(hazards.hasOpen).not.toHaveBeenCalled();
     },
   );
+
   it.each(['start', 'resume'] as const)(
     'enforces inclusive start and exclusive end for %s',
     async (action) => {

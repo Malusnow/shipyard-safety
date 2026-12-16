@@ -13,6 +13,7 @@ import {
   UpdateWorkLocationsDto,
   ListWorkLocationsQuery,
 } from './dto/work-locations.dto';
+
 @Injectable()
 export class WorkLocationsService {
   constructor(

@@ -4,6 +4,7 @@ import { useAuthStore } from '../../../stores/auth.store';
 import { ApiError } from '../../../shared/api/request';
 import { approvePermit } from '../api/permits.api';
 import type { ApprovalInput } from '../types';
+
 export function useApprovalMutation(id: number) {
   const token = useAuthStore((state) => state.token);
   const client = useQueryClient();

@@ -9,6 +9,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { AuthModule } from '../src/modules/auth/auth.module';
 
 const password = 'test-password';
+
 const user = {
   id: 1,
   employeeNo: 'admin',
@@ -43,6 +44,7 @@ describe('POST /api/auth/login', () => {
   beforeAll(async () => {
     passwordHash = await hash(password, 4);
   });
+
   beforeEach(async () => {
     execute.mockReset().mockResolvedValue([row()]);
     const module = await Test.createTestingModule({
@@ -62,6 +64,7 @@ describe('POST /api/auth/login', () => {
     app.setGlobalPrefix('api');
     await app.init();
   });
+
   afterEach(async () => {
     await app.close();
   });

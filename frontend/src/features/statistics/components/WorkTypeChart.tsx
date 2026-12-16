@@ -1,12 +1,14 @@
 import { Empty } from 'antd';
 import type { StatisticsOverview } from '../types';
 import { StatisticsChart } from './StatisticsChart';
+
 export function WorkTypeChart({
   data,
 }: {
   data: StatisticsOverview['workTypes'];
 }) {
   if (!data.length) return <Empty description="所选范围内暂无作业类别数据" />;
+
   return (
     <div className="statistics-chart-scroll">
       <StatisticsChart

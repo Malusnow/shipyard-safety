@@ -2,8 +2,10 @@ import { Descriptions } from 'antd';
 import { formatPermitTime, permitStatuses } from '../../permits/permit-status';
 import type { HazardDetail } from '../types';
 import { hazardSources } from '../hazard-status';
+
 export function HazardInfo({ data }: { data: HazardDetail }) {
   const h = data.hazard;
+
   return (
     <Descriptions
       column={{ xs: 1, md: 2 }}

@@ -401,6 +401,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     await call('WORKER', 'post', `/permits/${id}/start`).expect(200);
     return id;
   }
+
   const patrolBody = (id: number) => ({
     permitId: id,
     title: '巡查隐患',

@@ -8,6 +8,7 @@ import { PermitsController } from './permits.controller';
 import { ApprovalsController } from './approvals.controller';
 import { PermitsService } from './permits.service';
 import { PermitsDataModule } from './permits-data.module';
+
 @Module({
   imports: [
     DatabaseModule,

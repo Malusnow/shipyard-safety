@@ -29,6 +29,7 @@ interface LoginUserRow extends UserRow {
 const USER_QUERY = `SELECT u.id, u.employee_no, u.real_name, u.role_id,
                           r.code AS role_code, r.name AS role_name, u.status,
                           u.created_at, u.updated_at`;
+
 const USER_ROLES_JOIN = 'FROM users u JOIN roles r ON r.id = u.role_id';
 
 @Injectable()

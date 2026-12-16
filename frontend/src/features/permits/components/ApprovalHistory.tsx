@@ -1,6 +1,7 @@
 import { Table } from 'antd';
 import type { Approval } from '../types';
 import { formatPermitTime } from '../permit-status';
+
 export function ApprovalHistory({ records }: { records: Approval[] }) {
   return (
     <Table

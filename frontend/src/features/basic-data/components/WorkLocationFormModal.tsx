@@ -20,6 +20,7 @@ type Props = {
 
 export function WorkLocationFormModal(props: Props) {
   const [form] = Form.useForm<CreateBasicItemInput>();
+
   function submit(values: CreateBasicItemInput) {
     const description = values.description?.trim() ? values.description : null;
     if (props.mode === 'create') {
@@ -35,6 +36,7 @@ export function WorkLocationFormModal(props: Props) {
     }
     props.onSubmit(input);
   }
+
   return (
     <Modal
       centered

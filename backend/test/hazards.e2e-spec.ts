@@ -32,6 +32,7 @@ describe('Hazards HTTP boundary', () => {
     rectify: jest.fn(),
     reinspect: jest.fn(),
   };
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [
@@ -53,11 +54,13 @@ describe('Hazards HTTP boundary', () => {
     await app.init();
     token = await module.get(JwtService).signAsync({ sub: 1 });
   });
+
   beforeEach(() => {
     jest.clearAllMocks();
     db.execute.mockResolvedValue([actor]);
     service.create.mockResolvedValue({ id: 2 });
   });
+
   afterAll(async () => {
     await app.close();
   });
@@ -72,6 +75,7 @@ describe('Hazards HTTP boundary', () => {
     await call('get').expect(403);
     await call('get', '/1').expect(403);
   });
+
   it.each(['WORKER', 'APPROVER', 'SAFETY_MANAGER'])(
     'allows %s queries',
     async (role) => {
@@ -84,6 +88,7 @@ describe('Hazards HTTP boundary', () => {
       await call('get', '/1').expect(200);
     },
   );
+
   it.each(['WORKER', 'APPROVER', 'ADMIN'])(
     'rejects %s assignment and personnel queries',
     async (role) => {
@@ -93,6 +98,7 @@ describe('Hazards HTTP boundary', () => {
       await call('get', '/assignees').expect(403);
     },
   );
+
   it('routes assignees before the id route and separates assignment actions', async () => {
     db.execute.mockResolvedValue([{ ...actor, role_code: 'SAFETY_MANAGER' }]);
     await call('get', '/assignees?keyword=姓名').expect(200);
@@ -105,6 +111,7 @@ describe('Hazards HTTP boundary', () => {
     await call('post', '/1/reassign').send({ assigneeId: 3 }).expect(200);
     expect(service.assign).toHaveBeenLastCalledWith(1, 1, 3, true);
   });
+
   it.each([
     '?page=0',
     '?pageSize=101',
@@ -120,6 +127,7 @@ describe('Hazards HTTP boundary', () => {
     await call('get', query).expect(400);
     expect(service.list).not.toHaveBeenCalled();
   });
+
   it.each([
     {},
     { assigneeId: 0 },
@@ -132,6 +140,7 @@ describe('Hazards HTTP boundary', () => {
     await call('post', '/1/reassign').send(body).expect(400);
     expect(service.assign).not.toHaveBeenCalled();
   });
+
   it.each(['WORKER', 'APPROVER', 'SAFETY_MANAGER', 'ADMIN'])(
     'enforces closure action roles for %s',
     async (role) => {
@@ -144,6 +153,7 @@ describe('Hazards HTTP boundary', () => {
         .expect(role === 'SAFETY_MANAGER' ? 201 : 403);
     },
   );
+
   it.each([
     {},
     { content: null },
@@ -156,6 +166,7 @@ describe('Hazards HTTP boundary', () => {
     await call('post', '/1/rectifications').send(body).expect(400);
     expect(service.rectify).not.toHaveBeenCalled();
   });
+
   it.each([
     {},
     { rectificationId: 0, result: 'PASSED', opinion: '意见' },
@@ -170,6 +181,7 @@ describe('Hazards HTTP boundary', () => {
     await call('post', '/1/reinspections').send(body).expect(400);
     expect(service.reinspect).not.toHaveBeenCalled();
   });
+
   it('passes closure identity and DTO and rejects invalid paths', async () => {
     service.rectify.mockResolvedValue({
       hazard: { id: 1 },
@@ -216,6 +228,7 @@ describe('Hazards HTTP boundary', () => {
       .send({ rectificationId: 2, result: 'PASSED', opinion: '通过' })
       .expect(401);
   });
+
   it('rejects invalid ids', async () => {
     await call('get', '/invalid').expect(400);
   });

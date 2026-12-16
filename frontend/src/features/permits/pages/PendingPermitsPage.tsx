@@ -5,6 +5,7 @@ import { PermitFilterForm } from '../components/PermitFilterForm';
 import { PermitTable } from '../components/PermitTable';
 import { usePermitsQuery } from '../hooks/usePermitsQuery';
 import type { PermitParams } from '../types';
+
 export function PendingPermitsPage({ title }: { title: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useState<PermitParams>({
@@ -13,6 +14,7 @@ export function PendingPermitsPage({ title }: { title: string }) {
     status: 'PENDING',
   });
   const query = usePermitsQuery(params);
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Typography.Title level={2}>{title}</Typography.Title>

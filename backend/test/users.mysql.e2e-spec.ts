@@ -10,6 +10,7 @@ import { DatabaseService } from '../src/database/database.service';
 // 显式选择运行：使用 .env 中的真实 MySQL，仅清理本套测试创建的记录。
 const mysqlDescribe =
   process.env.RUN_MYSQL_TESTS === '1' ? describe : describe.skip;
+
 mysqlDescribe('Users API with real MySQL', () => {
   let app: INestApplication<App>;
   let database: DatabaseService;
@@ -37,6 +38,7 @@ mysqlDescribe('Users API with real MySQL', () => {
       .patch(`/api/users/${id}`)
       .set('Authorization', `Bearer ${credential}`)
       .send(body);
+
   async function createUser(suffix: string, roleId = workerRole) {
     const response = await post({
       employeeNo: `${marker}${suffix.slice(-12)}`,
@@ -51,6 +53,7 @@ mysqlDescribe('Users API with real MySQL', () => {
     );
     return id;
   }
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -90,6 +93,7 @@ mysqlDescribe('Users API with real MySQL', () => {
     permitOwnerId = await createUser('permit-owner');
     await patch(permitOwnerId, { realName: '关联作业申请人' }).expect(200);
   });
+
   afterAll(async () => {
     if (database) {
       for (const id of hazardIds)
@@ -120,6 +124,7 @@ mysqlDescribe('Users API with real MySQL', () => {
     }
     if (app) await app.close();
   });
+
   it('queries roles, creates/searches/paginates users and enforces literal wildcard search', async () => {
     const id = await createUser('search');
     const roles = await request(app.getHttpServer())
@@ -178,6 +183,7 @@ mysqlDescribe('Users API with real MySQL', () => {
       )
       .expect(403);
   });
+
   it('updates role and status, resets password and checks current identity with existing JWT', async () => {
     const id = await createUser('update');
     const workerToken = await jwt.signAsync({ sub: id });
@@ -217,6 +223,7 @@ mysqlDescribe('Users API with real MySQL', () => {
     await patch(adminId, { status: 0 }).expect(409);
     await patch(adminId, { roleId: workerRole }).expect(409);
   });
+
   it.each([
     'PENDING',
     'RETURNED',
@@ -260,6 +267,7 @@ mysqlDescribe('Users API with real MySQL', () => {
       await patch(id, { roleId: approverRole }).expect(409);
     }
   });
+
   it.each(['PENDING_RECTIFICATION', 'PENDING_REINSPECTION', 'CLOSED'])(
     'checks actual hazard state %s',
     async (status) => {
@@ -293,6 +301,7 @@ mysqlDescribe('Users API with real MySQL', () => {
       }
     },
   );
+
   it('rolls back real writes on failure', async () => {
     const id = await createUser('rollback');
     await expect(
@@ -310,6 +319,7 @@ mysqlDescribe('Users API with real MySQL', () => {
     );
     expect(row.real_name).toBe(`${marker}姓名%_`);
   });
+
   it.each([
     { change: { status: 0 }, losingStatus: 401 },
     { change: { roleId: 0 }, losingStatus: 403 },

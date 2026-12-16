@@ -21,6 +21,7 @@ export function ProfilePage() {
       void message.success('密码修改成功');
     },
   });
+
   return (
     <>
       <Typography.Title level={2}>个人中心</Typography.Title>

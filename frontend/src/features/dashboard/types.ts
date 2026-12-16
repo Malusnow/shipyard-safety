@@ -38,10 +38,12 @@ export interface MetricItem {
   label: string;
   value: number;
 }
+
 export interface QuickLink {
   label: string;
   to: string;
 }
+
 export interface TodoItem extends QuickLink {
   count: number;
 }

@@ -18,6 +18,7 @@ import type {
   SubmitReinspectionDto,
 } from './dto/hazards.dto';
 import type { CreateHazardDto } from './dto/hazards.dto';
+
 @Injectable()
 export class HazardsService {
   constructor(

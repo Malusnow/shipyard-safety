@@ -1,16 +1,19 @@
 import { Button, Table, Tag } from 'antd';
 import type { PermitHazard } from '../types';
 import { formatPermitTime } from '../permit-status';
+
 const statuses = {
   UNASSIGNED: '待分配',
   PENDING_RECTIFICATION: '待整改',
   PENDING_REINSPECTION: '待复查',
   CLOSED: '已关闭',
 };
+
 const sources = {
   APPROVAL: '作业前检查',
   WORK_PATROL: '作业中巡查',
 };
+
 export function PermitHazards({
   hazards,
   onView,

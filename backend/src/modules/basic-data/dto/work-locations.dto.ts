@@ -9,11 +9,13 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+
 function queryInteger({ value }: { value: unknown }): unknown {
   return typeof value === 'string' && /^\d+$/.test(value)
     ? Number(value)
     : value;
 }
+
 export class WorkLocationsIdParams {
   @Transform(queryInteger)
   @IsInt()
@@ -21,6 +23,7 @@ export class WorkLocationsIdParams {
   @Max(2147483647)
   id!: number;
 }
+
 export class ListWorkLocationsQuery {
   @Transform(queryInteger)
   @IsInt()
@@ -42,6 +45,7 @@ export class ListWorkLocationsQuery {
   @IsIn([0, 1])
   status?: number;
 }
+
 export class CreateWorkLocationsDto {
   @IsString()
   @Matches(/\S/u)
@@ -55,6 +59,7 @@ export class CreateWorkLocationsDto {
   @MaxLength(500)
   description?: string | null;
 }
+
 export class UpdateWorkLocationsDto {
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsString()

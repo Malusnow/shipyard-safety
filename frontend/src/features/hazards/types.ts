@@ -1,5 +1,7 @@
 import type { PermitHazard, PermitStatus } from '../permits/types';
+
 export type Hazard = PermitHazard;
+
 export interface HazardParams {
   page: number;
   pageSize: number;
@@ -10,11 +12,13 @@ export interface HazardParams {
   permitId?: number;
   scope?: 'assigned';
 }
+
 export interface Assignee {
   id: number;
   realName: string;
   employeeNo: string;
 }
+
 export interface HazardDetail {
   hazard: Hazard;
   permitContext: {
@@ -49,6 +53,7 @@ export interface HazardDetail {
 export interface RectificationInput {
   content: string;
 }
+
 export interface ReinspectionInput {
   rectificationId: number;
   result: 'PASSED' | 'FAILED';

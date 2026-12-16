@@ -17,6 +17,7 @@ describe('database initialization', () => {
     execute = jest.spyOn(database, 'execute');
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
   });
+
   afterEach(() => {
     jest.restoreAllMocks();
   });

@@ -9,6 +9,7 @@ import type {
   RectificationInput,
   ReinspectionInput,
 } from '../types';
+
 export async function getHazards(params: HazardParams, signal: AbortSignal) {
   return (
     await request.get<ApiResponse<PageResult<Hazard>>>('/hazards', {
@@ -17,11 +18,13 @@ export async function getHazards(params: HazardParams, signal: AbortSignal) {
     })
   ).data.data;
 }
+
 export async function getHazard(id: number, signal: AbortSignal) {
   return (
     await request.get<ApiResponse<HazardDetail>>(`/hazards/${id}`, { signal })
   ).data.data;
 }
+
 export async function getAssignees(
   page: number,
   keyword: string,
@@ -34,6 +37,7 @@ export async function getAssignees(
     })
   ).data.data;
 }
+
 export async function assignHazard(
   id: number,
   action: 'assign' | 'reassign',
@@ -59,6 +63,7 @@ export async function submitRectification(
     >(`/hazards/${id}/rectifications`, input)
   ).data.data;
 }
+
 export async function submitReinspection(id: number, input: ReinspectionInput) {
   return (
     await request.post<

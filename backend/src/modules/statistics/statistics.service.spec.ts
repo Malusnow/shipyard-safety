@@ -20,11 +20,14 @@ describe('StatisticsService dates and buckets', () => {
   const service = new StatisticsService({
     overview,
   } as unknown as StatisticsRepository);
+
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(new Date('2026-12-15T17:00:00Z'));
     overview.mockClear();
   });
+
   afterEach(() => jest.useRealTimers());
+
   it('defaults to 30 Shanghai calendar days and converts inclusive dates to UTC', async () => {
     const data = await service.overview(new StatisticsQuery());
     expect(data.range).toEqual({
@@ -41,6 +44,7 @@ describe('StatisticsService dates and buckets', () => {
     expect(data.trend).toHaveLength(30);
     expect(data.summary.closureRate).toBeNull();
   });
+
   it('fills leap day and preserves real aggregate values', async () => {
     overview.mockResolvedValueOnce({
       ...result,
@@ -57,6 +61,7 @@ describe('StatisticsService dates and buckets', () => {
       { period: '2024-03-01', permitCount: 0, hazardCount: 0 },
     ]);
   });
+
   it('fills months across years without widening the query range', async () => {
     const data = await service.overview({
       startDate: '2025-12-15',
@@ -74,6 +79,7 @@ describe('StatisticsService dates and buckets', () => {
       'month',
     );
   });
+
   it('accepts exactly 366 inclusive days', async () => {
     expect(
       (
@@ -85,6 +91,7 @@ describe('StatisticsService dates and buckets', () => {
       ).trend,
     ).toHaveLength(366);
   });
+
   it.each([
     { startDate: '2024-01-01', endDate: '2025-01-01' },
     { startDate: '2026-12-16', endDate: '2026-12-15' },

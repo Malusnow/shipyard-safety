@@ -27,6 +27,7 @@ registerCharts([
   LegendComponent,
   CanvasRenderer,
 ]);
+
 export type StatisticsChartOption = ComposeOption<
   | LineSeriesOption
   | BarSeriesOption
@@ -49,23 +50,29 @@ export function StatisticsChart({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<ReturnType<typeof init> | null>(null);
+
+  // 管理图表实例、尺寸监听与资源释放。
   useEffect(() => {
     const chart = init(container.current!);
     instance.current = chart;
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(container.current!);
+
     return () => {
       observer.disconnect();
       chart.dispose();
       instance.current = null;
     };
   }, []);
+
+  // 同步图表配置。
   useEffect(() => {
     instance.current!.setOption(
       { ...option, animation: false },
       { notMerge: true },
     );
   }, [option]);
+
   return (
     <div
       ref={container}

@@ -3,7 +3,9 @@ import { useWorkTypeOptionsQuery } from '../../basic-data/hooks/useWorkTypesQuer
 import { useWorkLocationOptionsQuery } from '../../basic-data/hooks/useWorkLocationsQuery';
 import { permitStatuses } from '../permit-status';
 import type { PermitParams } from '../types';
+
 type Filters = Omit<PermitParams, 'page' | 'pageSize'>;
+
 export function PermitFilterForm({
   pendingOnly = false,
   onSearch,
@@ -16,6 +18,7 @@ export function PermitFilterForm({
   const [form] = Form.useForm<Filters>();
   const types = useWorkTypeOptionsQuery();
   const locations = useWorkLocationOptionsQuery();
+
   return (
     <Form form={form} layout="inline" onFinish={onSearch} style={{ gap: 12 }}>
       <Form.Item name="keyword" label="关键词">

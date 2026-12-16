@@ -20,12 +20,14 @@ interface UserRow extends RowDataPacket {
   created_at: Date;
   updated_at: Date;
 }
+
 export interface Role extends RowDataPacket {
   id: number;
   code: RoleCode;
   name: string;
   description: string | null;
 }
+
 interface CountRow extends RowDataPacket {
   total: number;
 }

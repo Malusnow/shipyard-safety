@@ -74,6 +74,6 @@ export function useUserMutations(currentUserId: number, onSaved: () => void) {
         void message.error(error.message);
     },
   });
-  
+
   return { writeMutation, passwordMutation, statusMutation };
 }

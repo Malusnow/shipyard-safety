@@ -29,6 +29,7 @@ describe('Statistics API', () => {
     request(app.getHttpServer())
       .get('/api/statistics/overview' + query)
       .set('Authorization', 'Bearer ' + token);
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [
@@ -50,6 +51,7 @@ describe('Statistics API', () => {
     await app.init();
     token = await module.get(JwtService).signAsync({ sub: user.id });
   });
+
   beforeEach(() => {
     execute.mockReset().mockResolvedValue([user]);
     overview.mockReset().mockResolvedValue({
@@ -69,21 +71,26 @@ describe('Statistics API', () => {
       ],
     });
   });
+
   afterAll(async () => app.close());
+
   it('requires authentication', async () => {
     await request(app.getHttpServer())
       .get('/api/statistics/overview')
       .expect(401);
   });
+
   it('rejects disabled accounts', async () => {
     execute.mockResolvedValue([{ ...user, status: 0 }]);
     await get().expect(401);
   });
+
   it.each(['WORKER', 'APPROVER', 'ADMIN'])('rejects %s', async (role_code) => {
     execute.mockResolvedValue([{ ...user, role_code }]);
     await get().expect(403);
     expect(overview).not.toHaveBeenCalled();
   });
+
   it.each([
     '?startDate=2024-02-30&endDate=2024-03-01',
     '?startDate=2023-02-29&endDate=2023-03-01',
@@ -105,6 +112,7 @@ describe('Statistics API', () => {
     expect((response.body as { code: string }).code).toBe('VALIDATION_ERROR');
     expect(overview).not.toHaveBeenCalled();
   });
+
   it('returns structured statistics and zero buckets with nullable ratios', async () => {
     const response = await get(
       '?startDate=2024-02-28&endDate=2024-03-01&granularity=day',
@@ -132,6 +140,7 @@ describe('Statistics API', () => {
       'day',
     );
   });
+
   it('propagates query errors instead of returning zeros', async () => {
     overview.mockRejectedValue(new Error('SQL failure'));
     const response = await get(

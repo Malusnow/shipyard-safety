@@ -7,6 +7,7 @@ interface Props {
   onSubmit: (input: ChangePasswordInput) => void;
   onCancel: () => void;
 }
+
 export function ChangePasswordModal({
   pending,
   error,
@@ -27,6 +28,7 @@ export function ChangePasswordModal({
           : Promise.reject(new Error('密码至少8字符且 UTF-8 不超过72字节')),
     },
   ];
+
   return (
     <Modal
       centered

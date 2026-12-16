@@ -32,6 +32,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     return this.convertDatabaseOrUnknownException(exception);
   }
 
+  // 提取 HTTP 异常的业务错误码与消息。
   private convertHttpException(exception: HttpException): ApiError {
     const status = exception.getStatus();
     if (status >= 500) {
@@ -53,6 +54,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     };
   }
 
+  // 转换数据库约束、并发冲突与未知异常。
   private convertDatabaseOrUnknownException(
     exception: unknown,
     status = 500,
@@ -83,6 +85,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     return { status, code: 'INTERNAL_ERROR', message: '服务端异常' };
   }
 
+  // 记录服务端异常并输出统一错误响应。
   private sendResponse(error: ApiError, host: ArgumentsHost): void {
     if (error.status >= 500) this.logger.error('API 请求发生服务端异常');
     host

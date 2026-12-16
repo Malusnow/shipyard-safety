@@ -15,6 +15,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly auth: AuthService,
   ) {}
 
+  // 校验访问凭据并加载当前用户身份。
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const match = /^Bearer ([^\s]+)$/i.exec(

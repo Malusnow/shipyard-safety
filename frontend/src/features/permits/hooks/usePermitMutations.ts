@@ -4,10 +4,12 @@ import { useAuthStore } from '../../../stores/auth.store';
 import { ApiError } from '../../../shared/api/request';
 import { createPermit, editPermit, permitAction } from '../api/permits.api';
 import type { Permit, PermitInput, EditablePermitInput } from '../types';
+
 type Operation =
   | { type: 'create'; input: PermitInput }
   | { type: 'edit'; id: number; input: EditablePermitInput }
   | { type: 'withdraw' | 'cancel' | 'resubmit'; id: number };
+
 export function usePermitMutations(onSaved: (permit: Permit) => void) {
   const token = useAuthStore((state) => state.token);
   const client = useQueryClient();

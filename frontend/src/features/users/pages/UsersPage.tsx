@@ -15,6 +15,7 @@ type Dialog =
   | { type: 'create' }
   | { type: 'edit'; user: User }
   | { type: 'password'; user: User };
+
 export function UsersPage({ title }: { title: string }) {
   const currentUser = useOutletContext<CurrentUser>();
   const { modal } = App.useApp();
@@ -26,11 +27,13 @@ export function UsersPage({ title }: { title: string }) {
     currentUser.id,
     () => setDialog({ type: 'closed' }),
   );
+
   function openDialog(next: Dialog) {
     writeMutation.reset();
     passwordMutation.reset();
     setDialog(next);
   }
+
   function changeStatus(user: User) {
     const status = user.status === 1 ? 0 : 1;
     const action = status === 1 ? '启用' : '停用';
@@ -44,6 +47,7 @@ export function UsersPage({ title }: { title: string }) {
       onOk: () => statusMutation.mutate({ id: user.id, status }),
     });
   }
+
   const columns = getUserColumns({
     currentUserId: currentUser.id,
     rolesReady: rolesQuery.isSuccess,
@@ -54,6 +58,7 @@ export function UsersPage({ title }: { title: string }) {
     onChangeStatus: changeStatus,
     onResetPassword: (user) => openDialog({ type: 'password', user }),
   });
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Flex justify="space-between" align="center" gap={16} wrap>

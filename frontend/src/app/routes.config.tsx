@@ -64,6 +64,7 @@ const allRoles: RoleCode[] = [
   'ADMIN',
 ];
 
+// 统一声明页面权限、菜单结构与详情页归属。
 export const appRoutes: AppRoute[] = [
   {
     kind: 'page',
@@ -245,6 +246,7 @@ export const appRoutes: AppRoute[] = [
   },
 ];
 
+// 展平页面配置供路由注册与路径匹配使用。
 export const pageRoutes: PageRoute[] = appRoutes.flatMap((route) =>
   route.kind === 'group' ? route.children : [route],
 );

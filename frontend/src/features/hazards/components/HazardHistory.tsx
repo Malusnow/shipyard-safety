@@ -1,12 +1,14 @@
 import { Descriptions, Empty, Space, Card, Tag, Divider } from 'antd';
 import { formatPermitTime } from '../../permits/permit-status';
 import type { HazardDetail } from '../types';
+
 export function HazardHistory({
   attempts,
 }: {
   attempts: HazardDetail['attempts'];
 }) {
   if (!attempts.length) return <Empty description="暂无整改复查记录" />;
+
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
       {attempts.map(({ rectification: r, reinspection: i }) => (

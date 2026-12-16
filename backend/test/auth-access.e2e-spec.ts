@@ -46,6 +46,7 @@ const user = {
   createdAt: '2026-12-14T00:00:00.000Z',
   updatedAt: '2026-12-14T00:00:00.000Z',
 };
+
 const row = {
   id: user.id,
   employee_no: user.employeeNo,
@@ -88,9 +89,11 @@ describe('JWT authentication and roles', () => {
     jwt = app.get(JwtService);
     token = await jwt.signAsync({ sub: 1 });
   });
+
   beforeEach(() => {
     execute.mockReset().mockResolvedValue([row]);
   });
+
   afterAll(async () => {
     await app.close();
   });

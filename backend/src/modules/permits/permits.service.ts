@@ -22,6 +22,7 @@ import type {
   PermitQuery,
 } from './dto/permits.dto';
 import type { Permit } from './permits.types';
+
 @Injectable()
 export class PermitsService {
   constructor(

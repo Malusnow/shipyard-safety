@@ -4,6 +4,7 @@ import { useWorkTypeOptionsQuery } from '../../basic-data/hooks/useWorkTypesQuer
 import { useWorkLocationOptionsQuery } from '../../basic-data/hooks/useWorkLocationsQuery';
 import { usePermitMutations } from '../hooks/usePermitMutations';
 import { PermitForm } from '../components/PermitForm';
+
 export function PermitCreatePage({ title }: { title: string }) {
   const navigate = useNavigate();
   const types = useWorkTypeOptionsQuery();
@@ -15,6 +16,7 @@ export function PermitCreatePage({ title }: { title: string }) {
         state: { permitFrom: '/permits/create' },
       }),
   );
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Typography.Title level={2}>{title}</Typography.Title>

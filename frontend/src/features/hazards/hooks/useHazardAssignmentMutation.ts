@@ -3,6 +3,7 @@ import { App } from 'antd';
 import { useAuthStore } from '../../../stores/auth.store';
 import { ApiError } from '../../../shared/api/request';
 import { assignHazard } from '../api/hazards.api';
+
 export function useHazardAssignmentMutation(
   id: number,
   permitId: number | undefined,
@@ -11,6 +12,8 @@ export function useHazardAssignmentMutation(
   const token = useAuthStore((s) => s.token);
   const client = useQueryClient();
   const { message } = App.useApp();
+
+  // 同步隐患列表、详情及关联作业缓存。
   async function refresh() {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['hazards', token, 'list'] }),
@@ -20,6 +23,7 @@ export function useHazardAssignmentMutation(
       }),
     ]);
   }
+
   return useMutation({
     mutationFn: (input: {
       action: 'assign' | 'reassign';

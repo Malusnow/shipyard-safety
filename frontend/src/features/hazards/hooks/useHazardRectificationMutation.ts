@@ -4,6 +4,7 @@ import { useAuthStore } from '../../../stores/auth.store';
 import { ApiError } from '../../../shared/api/request';
 import { submitRectification } from '../api/hazards.api';
 import type { RectificationInput } from '../types';
+
 export function useHazardRectificationMutation(
   id: number,
   permitId: number | undefined,
@@ -12,6 +13,8 @@ export function useHazardRectificationMutation(
   const token = useAuthStore((s) => s.token);
   const client = useQueryClient();
   const { message } = App.useApp();
+
+  // 同步隐患列表、详情及关联作业缓存。
   async function refresh() {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['hazards', token, 'list'] }),
@@ -21,6 +24,7 @@ export function useHazardRectificationMutation(
       }),
     ]);
   }
+
   return useMutation({
     mutationFn: (input: RectificationInput) => submitRectification(id, input),
     onSuccess: async () => {

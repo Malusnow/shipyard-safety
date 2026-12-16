@@ -1,6 +1,7 @@
 import { Alert, Button, Form, Modal, Space, Typography } from 'antd';
 import type { Hazard } from '../types';
 import { AssigneeSelect, type AssigneeValue } from './AssigneeSelect';
+
 export function HazardAssignmentModal({
   hazard,
   action,

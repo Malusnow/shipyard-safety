@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../../stores/auth.store';
 import { getAssignees } from '../api/hazards.api';
+
 export function useAssigneesQuery(keyword: string) {
   const token = useAuthStore((s) => s.token);
   return useInfiniteQuery({

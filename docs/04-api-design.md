@@ -4,7 +4,7 @@
 
 ## 1. 公共约定
 
-- Base URL：`/api`。JSON 请求与响应；除 login 外均使用 `Authorization: Bearer <token>`（现有 health 接口保留公开，仅返回健康状态）。
+- Base URL：`/api`。JSON 请求与响应；除 login 外均使用 `Authorization: Bearer <token>`。
 - API 使用 camelCase，Repository 映射 SQL snake_case；ID 为正整数。时间采用 ISO 8601（含时区），后端统一 UTC 写入 DATETIME、读取时明确 UTC 并序列化为 ISO；前端按船厂本地时区 Asia/Shanghai 展示。
 - 成功统一 HTTP 200（创建 201）：`{"code":"OK","message":"成功","data":{}}`。删除、密码修改等无返回内容操作 data 为 null。
 - 分页：page 默认1，pageSize 默认20、最大100；返回 `data:{items:[],total:0,page:1,pageSize:20}`。按时间倒序、ID 倒序稳定排序；无权限数据先过滤再计数。

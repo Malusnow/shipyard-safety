@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../../stores/auth.store';
 import { getPermit } from '../api/permits.api';
+
 export function usePermitDetailQuery(id: number) {
   const token = useAuthStore((state) => state.token);
   return useQuery({

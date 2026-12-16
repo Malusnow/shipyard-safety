@@ -7,6 +7,7 @@ import type {
   UpdateWorkTypesDto,
   ListWorkTypesQuery,
 } from './dto/work-types.dto';
+
 interface ItemRow extends RowDataPacket {
   id: number;
   name: string;
@@ -15,13 +16,16 @@ interface ItemRow extends RowDataPacket {
   created_at: Date;
   updated_at: Date;
 }
+
 interface ActorRow extends RowDataPacket {
   status: number;
   role_code: string;
 }
+
 interface CountRow extends RowDataPacket {
   total: number;
 }
+
 @Injectable()
 export class WorkTypesRepository {
   constructor(private readonly database: DatabaseService) {}

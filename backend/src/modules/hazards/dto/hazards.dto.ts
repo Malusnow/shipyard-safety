@@ -10,6 +10,7 @@ import {
   ValidateIf,
   IsIn,
 } from 'class-validator';
+
 export class CreateHazardDto {
   @IsInt() @Min(1) @Max(2147483647) permitId!: number;
   @IsString() @Matches(/\S/u) @MaxLength(100) title!: string;
@@ -33,9 +34,11 @@ function queryInteger({ value }: { value: unknown }): unknown {
     ? Number(value)
     : value;
 }
+
 export class HazardIdParams {
   @Transform(queryInteger) @IsInt() @Min(1) @Max(2147483647) id!: number;
 }
+
 export class AssigneeQuery {
   @Transform(queryInteger) @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) page =
     1;
@@ -46,6 +49,7 @@ export class AssigneeQuery {
   @MaxLength(100)
   keyword?: string;
 }
+
 export class HazardQuery extends AssigneeQuery {
   @ValidateIf((_: unknown, value: unknown) => value !== undefined)
   @IsIn([
@@ -75,6 +79,7 @@ export class HazardQuery extends AssigneeQuery {
   @IsIn(['assigned', 'history'])
   scope?: 'assigned' | 'history';
 }
+
 export class AssignHazardDto {
   @IsInt() @Min(1) @Max(2147483647) assigneeId!: number;
 }
@@ -82,6 +87,7 @@ export class AssignHazardDto {
 export class SubmitRectificationDto {
   @IsString() @Matches(/\S/u) @MaxLength(10000) content!: string;
 }
+
 export class SubmitReinspectionDto {
   @IsInt() @Min(1) @Max(2147483647) rectificationId!: number;
   @IsIn(['PASSED', 'FAILED']) result!: 'PASSED' | 'FAILED';

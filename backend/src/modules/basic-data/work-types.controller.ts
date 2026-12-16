@@ -26,6 +26,7 @@ import {
   WorkTypesIdParams,
 } from './dto/work-types.dto';
 import { WorkTypesService } from './work-types.service';
+
 @Controller('work-types')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('SAFETY_MANAGER')

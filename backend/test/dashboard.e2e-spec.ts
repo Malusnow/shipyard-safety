@@ -26,6 +26,7 @@ describe('Dashboard API', () => {
     request(app.getHttpServer())
       .get('/api/dashboard/overview' + query)
       .set('Authorization', 'Bearer ' + token);
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [
@@ -45,22 +46,27 @@ describe('Dashboard API', () => {
     await app.init();
     token = await module.get(JwtService).signAsync({ sub: user.id });
   });
+
   beforeEach(() => {
     execute.mockReset();
     execute.mockResolvedValue([user]);
   });
+
   afterAll(async () => {
     await app.close();
   });
+
   it('requires authentication', async () => {
     await request(app.getHttpServer())
       .get('/api/dashboard/overview')
       .expect(401);
   });
+
   it('rejects disabled users', async () => {
     execute.mockResolvedValue([{ ...user, status: 0 }]);
     await get().expect(401);
   });
+
   it.each(['?userId=2', '?roleCode=ADMIN', '?unknown=1'])(
     'rejects query %s',
     async (query) => {
@@ -68,6 +74,7 @@ describe('Dashboard API', () => {
       expect(execute).toHaveBeenCalledTimes(1);
     },
   );
+
   it.each([
     [
       'WORKER',

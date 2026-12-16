@@ -5,6 +5,7 @@ import { useMyApprovalsQuery } from '../hooks/useMyApprovalsQuery';
 import { ApprovalFilterForm } from '../components/ApprovalFilterForm';
 import { getApprovalColumns } from '../approval-columns';
 import type { ApprovalParams } from '../types';
+
 export function MyApprovalsPage({ title }: { title: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useState<ApprovalParams>({
@@ -12,6 +13,7 @@ export function MyApprovalsPage({ title }: { title: string }) {
     pageSize: 20,
   });
   const query = useMyApprovalsQuery(params);
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Typography.Title level={2}>{title}</Typography.Title>

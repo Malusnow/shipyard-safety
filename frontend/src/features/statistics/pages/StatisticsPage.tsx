@@ -33,6 +33,8 @@ export function StatisticsPage({ title }: { title: string }) {
     refetchOnMount: 'always',
     retry: false,
   });
+
+  // 按筛选条件查询，条件未变时刷新当前统计。
   function search(next: StatisticsParams) {
     if (
       params.startDate === next.startDate &&
@@ -42,7 +44,9 @@ export function StatisticsPage({ title }: { title: string }) {
       void query.refetch();
     else setParams(next);
   }
+
   const data = query.data;
+
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <div>

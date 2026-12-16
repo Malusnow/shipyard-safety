@@ -1,6 +1,7 @@
 import { Alert, App, Button, Form, Input, Radio } from 'antd';
 import type { ApprovalInput } from '../types';
 import { ApprovalHazardFields } from './ApprovalHazardFields';
+
 export function ApprovalForm({
   pending,
   error,
@@ -15,6 +16,7 @@ export function ApprovalForm({
   const [form] = Form.useForm<ApprovalInput>();
   const result = Form.useWatch('result', form);
   const { modal } = App.useApp();
+
   function submit(values: ApprovalInput) {
     const input: ApprovalInput =
       values.result === 'APPROVED'
@@ -32,6 +34,7 @@ export function ApprovalForm({
       cancelText: '取消',
     });
   }
+
   return (
     <Form form={form} layout="vertical" disabled={pending} onFinish={submit}>
       <Form.Item

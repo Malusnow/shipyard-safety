@@ -3,6 +3,7 @@ import { DatabaseService } from '../../database/database.service';
 import { UsersRepository } from '../users/users.repository';
 import { PermitsRepository } from '../permits/permits.repository';
 import { HazardsRepository } from './hazards.repository';
+
 describe('HazardsService patrol', () => {
   const connection = {};
   const database = {
@@ -25,6 +26,7 @@ describe('HazardsService patrol', () => {
     description: '描述',
     severity: 'MAJOR' as const,
   };
+
   beforeEach(() => {
     jest.clearAllMocks();
     users.findById.mockResolvedValue({ status: 1, roleCode: 'SAFETY_MANAGER' });
@@ -36,6 +38,7 @@ describe('HazardsService patrol', () => {
     hazards.createPatrol.mockResolvedValue(4);
     hazards.find.mockResolvedValue({ id: 4 });
   });
+
   it('derives context without automatically suspending major hazards', async () => {
     const result = await service.create(1, dto);
     expect(result.permit).toMatchObject({ id: 2, status: 'IN_PROGRESS' });
@@ -45,6 +48,7 @@ describe('HazardsService patrol', () => {
       permits.lock.mock.invocationCallOrder[0],
     );
   });
+
   it('suspends on the same connection when explicitly requested', async () => {
     await service.create(1, { ...dto, suspendPermit: true, reason: '原因' });
     expect(permits.control).toHaveBeenCalledWith(
@@ -56,6 +60,7 @@ describe('HazardsService patrol', () => {
       connection,
     );
   });
+
   it.each(['APPROVED', 'COMPLETED', 'TERMINATED', 'CANCELLED'])(
     'rejects patrol for %s',
     async (status) => {
@@ -66,6 +71,7 @@ describe('HazardsService patrol', () => {
       expect(hazards.createPatrol).not.toHaveBeenCalled();
     },
   );
+
   it('allows suspended patrol but rejects suspending again', async () => {
     permits.lock.mockResolvedValue({
       id: 2,
@@ -77,6 +83,7 @@ describe('HazardsService patrol', () => {
       service.create(1, { ...dto, suspendPermit: true, reason: '原因' }),
     ).rejects.toMatchObject({ status: 409 });
   });
+
   it.each([null, { status: 0 }, { status: 1, roleCode: 'WORKER' }])(
     'rechecks actor %j',
     async (actor) => {
@@ -85,6 +92,7 @@ describe('HazardsService patrol', () => {
       expect(permits.lock).not.toHaveBeenCalled();
     },
   );
+
   it('propagates write failure without advancing permit', async () => {
     hazards.createPatrol.mockRejectedValueOnce(new Error('insert failed'));
     await expect(
@@ -129,6 +137,7 @@ describe('HazardsService management', () => {
     createdAt: '',
     updatedAt: '',
   };
+
   beforeEach(() => {
     jest.resetAllMocks();
     database.transaction.mockImplementation((work) => work(connection));
@@ -143,6 +152,7 @@ describe('HazardsService management', () => {
     hazards.lock.mockResolvedValue({ status: 'UNASSIGNED', assignee_id: null });
     hazards.current.mockResolvedValue({ id: 4 });
   });
+
   it('locks users before permit and hazard, and writes on the same connection', async () => {
     await service.assign(1, 4, 2);
     expect(users.lockUsers).toHaveBeenCalledWith([1, 2], connection);
@@ -154,6 +164,7 @@ describe('HazardsService management', () => {
     );
     expect(hazards.assign).toHaveBeenCalledWith(4, 2, 1, connection);
   });
+
   it('refuses an already assigned first assignment', async () => {
     hazards.lock.mockResolvedValue({
       status: 'PENDING_RECTIFICATION',
@@ -162,6 +173,7 @@ describe('HazardsService management', () => {
     await expect(service.assign(1, 4, 2)).rejects.toThrow('隐患已分配，请刷新');
     expect(hazards.assign).not.toHaveBeenCalled();
   });
+
   it('keeps assignment metadata for the current assignee', async () => {
     hazards.lock.mockResolvedValue({
       status: 'PENDING_RECTIFICATION',
@@ -170,6 +182,7 @@ describe('HazardsService management', () => {
     await expect(service.assign(1, 4, 2, true)).resolves.toEqual({ id: 4 });
     expect(hazards.assign).not.toHaveBeenCalled();
   });
+
   it.each(['UNASSIGNED', 'PENDING_REINSPECTION', 'CLOSED'])(
     'refuses reassigning %s',
     async (status) => {
@@ -180,6 +193,7 @@ describe('HazardsService management', () => {
       expect(hazards.assign).not.toHaveBeenCalled();
     },
   );
+
   it.each([
     null,
     { status: 0, roleCode: 'WORKER' },
@@ -193,6 +207,7 @@ describe('HazardsService management', () => {
     });
     expect(permits.lock).not.toHaveBeenCalled();
   });
+
   it('limits a former rectifier to own attempts', async () => {
     hazards.accessible.mockResolvedValue({
       hazard: { id: 4, permitId: 3, assigneeId: 5 },
@@ -202,6 +217,7 @@ describe('HazardsService management', () => {
     await service.detail(user, 4);
     expect(hazards.attempts).toHaveBeenCalledWith(4, 2);
   });
+
   it.each(['owner', 'current', 'manager', 'approver'])(
     'returns full history to %s',
     async (kind) => {
@@ -220,6 +236,7 @@ describe('HazardsService management', () => {
       expect(hazards.attempts).toHaveBeenCalledWith(4, undefined);
     },
   );
+
   it('does not query history for inaccessible details', async () => {
     hazards.accessible.mockResolvedValue(null);
     await expect(service.detail(user, 4)).rejects.toMatchObject({
@@ -227,6 +244,7 @@ describe('HazardsService management', () => {
     });
     expect(hazards.attempts).not.toHaveBeenCalled();
   });
+
   it('rejects non-worker scopes', () => {
     expect(() =>
       service.list(
@@ -268,6 +286,7 @@ describe('HazardsService closure', () => {
     result: 'PASSED' as const,
     opinion: '意见',
   };
+
   beforeEach(() => {
     jest.resetAllMocks();
     database.transaction.mockImplementation((work) => work(connection));
@@ -284,6 +303,7 @@ describe('HazardsService closure', () => {
       reinspection_id: null,
     });
   });
+
   it('writes submission on one connection in lock order', async () => {
     await service.rectify(user, 4, { content: '完成' });
     expect(users.lockUsers).toHaveBeenCalledWith([2], connection);
@@ -305,6 +325,7 @@ describe('HazardsService closure', () => {
       connection,
     );
   });
+
   it.each(['UNASSIGNED', 'PENDING_REINSPECTION', 'CLOSED'])(
     'rejects submission in %s',
     async (status) => {
@@ -315,6 +336,7 @@ describe('HazardsService closure', () => {
       expect(hazards.createRectification).not.toHaveBeenCalled();
     },
   );
+
   it.each([false, true])(
     'rejects noncurrent rectifier; historical participation=%s',
     async (history) => {
@@ -328,6 +350,7 @@ describe('HazardsService closure', () => {
       ).rejects.toMatchObject({ status: history ? 403 : 404 });
     },
   );
+
   it('rejects applicant submitting for someone else', async () => {
     hazards.lock.mockResolvedValue({
       status: 'PENDING_RECTIFICATION',
@@ -338,6 +361,7 @@ describe('HazardsService closure', () => {
       service.rectify(user, 4, { content: '完成' }),
     ).rejects.toMatchObject({ status: 403 });
   });
+
   it.each([
     null,
     { status: 0, roleCode: 'WORKER' },
@@ -349,6 +373,7 @@ describe('HazardsService closure', () => {
     ).rejects.toMatchObject({ status: actor?.status === 1 ? 403 : 401 });
     expect(permits.lock).not.toHaveBeenCalled();
   });
+
   it.each(['PASSED', 'FAILED'] as const)(
     'records %s without assigning or controlling work',
     async (result) => {
@@ -370,6 +395,7 @@ describe('HazardsService closure', () => {
       );
     },
   );
+
   it.each([
     null,
     { id: 6, reinspection_id: null },
@@ -383,6 +409,7 @@ describe('HazardsService closure', () => {
     });
     expect(hazards.createReinspection).not.toHaveBeenCalled();
   });
+
   it.each([
     null,
     { status: 0, roleCode: 'SAFETY_MANAGER' },
@@ -394,6 +421,7 @@ describe('HazardsService closure', () => {
     });
     expect(permits.lock).not.toHaveBeenCalled();
   });
+
   it.each(['UNASSIGNED', 'PENDING_RECTIFICATION', 'CLOSED'])(
     'rejects review in %s',
     async (status) => {
@@ -409,6 +437,7 @@ describe('HazardsService closure', () => {
       expect(hazards.createReinspection).not.toHaveBeenCalled();
     },
   );
+
   it('returns 404 for nonexistent hazards in both actions', async () => {
     hazards.permitId.mockResolvedValue(null);
     await expect(
@@ -420,6 +449,7 @@ describe('HazardsService closure', () => {
     });
     expect(permits.lock).not.toHaveBeenCalled();
   });
+
   it('propagates a write failure', async () => {
     hazards.createRectification.mockRejectedValue(new Error('write failed'));
     await expect(service.rectify(user, 4, { content: '完成' })).rejects.toThrow(

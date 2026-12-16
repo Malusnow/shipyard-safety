@@ -12,6 +12,7 @@ import type { Dayjs } from 'dayjs';
 import type { BasicOption } from '../../basic-data/types';
 import type { EditablePermitInput, Permit, PermitInput } from '../types';
 import { dayjs } from '../permit-status';
+
 interface Values {
   workTypeId: number;
   locationId: number;
@@ -21,6 +22,7 @@ interface Values {
   plannedStartAt: Dayjs;
   plannedEndAt: Dayjs;
 }
+
 type Props = { pending: boolean; error: Error | null; onCancel: () => void } & (
   | {
       mode: 'create';
@@ -34,10 +36,12 @@ type Props = { pending: boolean; error: Error | null; onCancel: () => void } & (
       onSubmit: (input: EditablePermitInput) => void;
     }
 );
+
 export function PermitForm(props: Props) {
   const [form] = Form.useForm<Values>();
+
   function submit(values: Values) {
-    // Picker 的墙上时间固定按船厂时区解释，不使用浏览器本地时区。
+    // 将上海计划时间转换为 UTC 提交值。
     const plannedStartAt = dayjs
       .tz(values.plannedStartAt.format('YYYY-MM-DD HH:mm:ss'), 'Asia/Shanghai')
       .toISOString();
@@ -59,6 +63,8 @@ export function PermitForm(props: Props) {
       });
       return;
     }
+
+    // 提取申请编辑后的变更字段。
     const changes: EditablePermitInput = {};
     for (const key of [
       'title',
@@ -76,6 +82,8 @@ export function PermitForm(props: Props) {
     if (Object.keys(changes).length === 0) props.onCancel();
     else props.onSubmit(changes);
   }
+
+
   const initialValues =
     props.mode === 'edit'
       ? {
@@ -92,6 +100,7 @@ export function PermitForm(props: Props) {
           ),
         }
       : undefined;
+
   return (
     <Form
       form={form}
