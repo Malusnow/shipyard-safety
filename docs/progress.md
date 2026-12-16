@@ -306,3 +306,13 @@
 - 验证：后端构建、TypeScript及变更文件ESLint，前端构建、TypeScript及lint通过；现有单元测试8套133项通过，认证HTTP回归3套35项通过（新增密码修改11项，使用模拟事务连接，真实事务见下一项）。git diff --check通过。
 - 真实 MySQL 与浏览器联调：独立 NestJS/本机构建预览/无头Chrome，创建四角色专用临时账号并在结束后清理，未修改既有用户及表结构。真实数据库验证同原密码并发修改仅一次成功、UPDATE后注入异常整体回滚、修改后原Token仍有效。四角色浏览器均验证五项信息、个人中心不进入侧栏、首次加载仅一次auth/me、同密码与确认不一致校验、真实原密码错误400保留输入及登录Token、提交期间禁止重复请求（每次仅一个PATCH）、成功关闭及重开清空输入。
 - 未验证：本轮未在浏览器主动制造网络超时/500、会话切换迟到响应或真实死锁；未重新覆盖移动端视觉表现。前端仍有既有单包超过500kB提示。本期不实现首次强制改密及Token撤销。
+
+## 工作台后端（2026-12-16）
+
+- 新增 dashboard.controller/service/repository/types/module 及 Service 单元测试；app.module 注册。GET /api/dashboard/overview 仅从当前鉴权用户取角色和ID，拒绝所有查询参数，沿用统一响应、异常过滤与JWT/角色Guard。
+- 四角色仅返回各自 counts。作业人员已批准申请 myApprovedPermits 按 APPROVED，待处理申请 myPendingHandlingPermits 按 RETURNED/WITHDRAWN，不判断能否立即操作；其他指标依 API 第6节。全部数据库条件聚合，数字响应、无数据为0；每角色1或2次业务查询，同表合并，当前责任人任务与本人申请严格区分。
+- 调用链：Guard → DashboardController → DashboardService角色分支 → DashboardRepository参数化聚合 → DatabaseService → MySQL。不改业务写入、数据库结构或前端，无缓存、业务锁、定时任务与统计框架。同步四份设计文档，修正原 statistics 模块归属及 /dashboard 路径。
+- 新增 dashboard.e2e-spec.ts：认证、停用、拒绝身份及未知查询参数、四角色字段隔离与ID传递；dashboard.mysql.e2e-spec.ts：专用事务数据验证空本人记录、九种作业状态（含过期）、同申请多轮审批、终止作业关联隐患及当前责任人范围，并与基础SQL核对全厂待审批/未关闭隐患/用户总数。测试专用数据整体回滚，不新增表或改既有业务记录。
+- 完整 HTTP/真实MySQL回归13套292项通过。首次沙箱运行因本地监听/MySQL连接EPERM失败，获准沙箱外执行 RUN_MYSQL_TESTS=1 npm run test:e2e -- --runInBand 后通过；预期500日志来自已有异常注入。
+- 未做前端与浏览器验证、高负载或跨查询快照一致性测试；未逐一将所有工作台指标与现有列表HTTP总数做自动化对照，当前通过权限/状态条件代码核对及部分基础SQL对照。历史整改参与者不计当前任务由 assignee_id 查询条件保证，本轮未新增该历史记录场景的真实库用例。无已知功能阻塞。
+- 最终静态验证：后端 build、tsc --noEmit、全后端ESLint及git diff --check通过；ESLint保留既有 main.ts:11 一条 no-floating-promises warning，无新增错误。单元测试新增四角色分支后共9套137项通过。

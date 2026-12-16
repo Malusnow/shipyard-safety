@@ -27,7 +27,8 @@ flowchart LR
 | basic-data | 类别、地点维护及可选项 | work_types、work_locations |
 | permits | 申请、审批、作业执行、状态转换、审批历史 | work_permits、approval_records |
 | hazards | 隐患登记、任务分配、整改与复查 | hazards、rectifications、reinspection_records |
-| statistics | 角色工作台及安全统计 | 现有业务表，只读 |
+| dashboard | 四角色工作台概览与待办数量 | 现有业务表，只读 |
+| statistics | 安全统计分析 | 现有业务表，只读 |
 
 审批与作业执行作为 permits 内的业务行为，不独立拆分为重复的 CRUD 模块。统计不修改业务数据。跨模块事务由发起业务行为的 Service 统一管理；模块间共享必要的 Repository，不互相调用 Controller，不循环依赖 Service。
 
@@ -288,3 +289,7 @@ PermitsDataModule 只注册并导出 PermitsRepository，供 PermitsModule 和 H
 沿用 hazards Controller → DTO → Service → Repository。新增 POST /hazards/:id/rectifications（WORKER）和 POST /hazards/:id/reinspections（SAFETY_MANAGER），复用现有严格校验、JWT/Roles Guard、DatabaseService.transaction 和 ApiExceptionFilter。Service 复核身份、当前责任人、状态和整改轮次；Repository 参数化插入历史及更新隐患。用户→作业→隐患→整改/复查记录依次锁定，同一事务连接原子提交；不新增通用动作层、模块或依赖。
 
 待复查列表使用现有 GET /hazards 的状态筛选；历史继续使用 GET /hazards/:id，不重复查询完整作业详情，不扩展已有历史权限。整改失败复查后保留责任人；通过只关闭隐患，不更新作业和审批。当前阶段仅后端，前端整改提交及复查入口留待后续。
+
+### 工作台后端（2026-12-16）
+
+dashboard 独立于 statistics，Controller 接收当前鉴权用户并拒绝查询参数，Service 直接按四角色分支，Repository 对现有表条件聚合。系统管理员仅查 users；其他角色各执行两次聚合，同表指标合并，无业务列表加载、策略框架、缓存或事务锁。调用链：JwtAuthGuard（数据库最新身份）→ RolesGuard → DashboardController → DashboardService → DashboardRepository → DatabaseService → MySQL。返回 roleCode/counts，不返回导航；计数口径见 API 第6节。多查询不承诺同一事务快照，业务操作继续由原接口校验。

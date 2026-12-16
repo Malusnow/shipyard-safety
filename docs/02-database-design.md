@@ -241,3 +241,7 @@ seed 初始化四种角色、三类作业和示例地点；初始管理员须由
 复用 rectifications、reinspection_records 和 hazards，不改表、索引、视图、触发器。整改事务新增 rectifications 并将隐患置为 PENDING_REINSPECTION；复查事务新增 reinspection_records，通过置 CLOSED 并写 closed_at，不通过置 PENDING_RECTIFICATION 且 closed_at 为 NULL。均更新 updated_at，保留责任人与最近分配信息，不更新 work_permits 或 approval_records。
 
 写事务依次锁操作者 users 行、关联作业行、隐患行，复核最新身份、责任人和状态。复查以 created_at/id 倒序锁定读取最新整改及对应复查，只接受该隐患最新未复查整改ID；现有 rectification_id UNIQUE 保证一次整改最多一次复查。历史只追加；同连接提交或整体回滚。新记录返回查询读取本事务刚插入的数据；隐患响应沿用 current 锁定读，避免旧快照。作业加锁用于与既有业务协调，不校验作业状态或许可有效期。
+
+## 工作台后端（2026-12-16）
+
+独立 dashboard 模块提供 GET /api/dashboard/overview，四角色按当前鉴权身份返回概览，具体字段与统计条件见 API 第6节。作业人员已批准申请按全部 APPROVED 计数，待处理申请按 RETURNED、WITHDRAWN 计数，不代表立即可操作；整改只统计当前责任人的待整改隐患。审批历史按本人审批记录条数统计。安全管理员查询全厂业务，系统管理员仅查询用户统计。仅对现有业务表执行只读聚合，不新增表、索引、缓存或任务，不实现趋势及日期分析。

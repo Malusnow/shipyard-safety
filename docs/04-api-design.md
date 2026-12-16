@@ -177,10 +177,16 @@ W 可读本人申请关联隐患及本人当前/历史整改任务，scope=assig
 
 | 方法与路径 | 权限 | 请求 | data |
 |---|---|---|---|
-| GET /dashboard | ALL | — | 按角色返回下述字段 |
+| GET /dashboard/overview | ALL | — | 按角色返回下述字段 |
 | GET /statistics/overview | S | — | 作业数、隐患数、未关闭隐患数、闭环率及分布 |
 
-Dashboard data：{roleCode,counts}；W：myPendingPermits,myApprovedPermits,myRectificationTasks；A：pendingPermits,myApprovals；S：inProgressPermits,openHazards,unassignedHazards,pendingReinspections；M：totalUsers,enabledUsers,disabledUsers。全部按当前角色数据范围统计。
+Dashboard data：{roleCode,counts}，仅返回当前角色字段，计数为数字，空数据为0。接口不接受任何查询参数（包括角色和用户ID），身份取当前鉴权用户。
+- W：myTotalPermits（本人全部申请）、myPendingPermits（PENDING）、myInProgressPermits（IN_PROGRESS）、myApprovedPermits（APPROVED，展示“已批准申请”）、myPendingHandlingPermits（RETURNED和WITHDRAWN，展示“待处理申请”）、myRectificationTasks（当前assignee_id为本人且PENDING_RECTIFICATION）。
+- A：pendingPermits（全厂PENDING）、myApprovals、myApprovedApprovals、myReturnedApprovals（本人approval_records总条数及APPROVED/RETURNED条数，同一申请多轮分别计数）。
+- S：inProgressPermits（全厂IN_PROGRESS）、suspendedPermits（SUSPENDED）、openHazards（非CLOSED）、pendingReinspections（PENDING_REINSPECTION）、unassignedHazards（UNASSIGNED）。
+- M：totalUsers、enabledUsers（status=1）、disabledUsers（status=0），包含全部角色和本人。
+
+不按时间过滤；过期不改变统计状态；已批准和待处理指标仅表示需关注的记录，不保证立即可执行操作。隐患按当前责任人统计，不因作业取消、终止或过期排除，不将历史整改参与者计为当前任务。未关闭隐患包含待分配、待整改、待复查，子集指标不可相加作为总量。后端不返回菜单或快捷入口。独立dashboard模块以条件聚合读取现有表，无缓存、定时任务、统计表或业务行锁；不同查询间允许正常并发造成短暂差异。
 
 Overview data：{totalPermits,totalHazards,openHazards,closureRate,permitByStatus,permitByType,hazardByStatus,hazardBySeverity,hazardByLocation}。分布数组为 {key,label,count}，类别/地点 key 为 ID，状态/等级 key 为代码；closureRate 为 0~100 数值（无隐患为 null）。第一版全量统计，不额外做日期过滤或统计表。
 
