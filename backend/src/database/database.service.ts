@@ -40,7 +40,28 @@ export class DatabaseService implements OnModuleDestroy {
     await this.pool.end();
   }
 
-  // 管理事务提交、回滚与连接释放
+  // 管理只读一致性快照的创建、提交、回滚及连接释放。
+  async readSnapshot<T>(
+    work: (connection: PoolConnection) => Promise<T>,
+  ): Promise<T> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+      await connection.query(
+        'START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY',
+      );
+      const result = await work(connection);
+      await connection.commit();
+      return result;
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  // 管理业务写事务提交、回滚与连接释放
   async transaction<T>(
     work: (connection: PoolConnection) => Promise<T>,
   ): Promise<T> {

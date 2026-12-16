@@ -293,3 +293,10 @@ PermitsDataModule 只注册并导出 PermitsRepository，供 PermitsModule 和 H
 ### 工作台后端（2026-12-16）
 
 dashboard 独立于 statistics，Controller 接收当前鉴权用户并拒绝查询参数，Service 直接按四角色分支，Repository 对现有表条件聚合。系统管理员仅查 users；其他角色各执行两次聚合，同表指标合并，无业务列表加载、策略框架、缓存或事务锁。调用链：JwtAuthGuard（数据库最新身份）→ RolesGuard → DashboardController → DashboardService → DashboardRepository → DatabaseService → MySQL。返回 roleCode/counts，不返回导航；计数口径见 API 第6节。多查询不承诺同一事务快照，业务操作继续由原接口校验。
+
+
+## 统计分析后端（2026-12-16）
+
+独立statistics模块仅提供GET /api/statistics/overview，限SAFETY_MANAGER。调用链为JwtAuthGuard（最新身份）→RolesGuard→StatisticsController/StatisticsQuery→StatisticsService→StatisticsRepository→DatabaseService.readSnapshot→MySQL。沿用严格DTO、统一成功响应和ApiExceptionFilter。app.module注册模块，不依赖dashboard或业务写Service，不修改已有业务规则。
+
+statistics.dto校验日期格式/粒度，Service校验成对日期及范围、生成上海默认日期、转换UTC边界并补齐聚合时间桶；Repository执行六条参数化聚合并映射数值/null；types定义结构化响应；module组合鉴权与数据库依赖。数据库同连接显式REPEATABLE READ只读一致性快照覆盖整个聚合响应，不加业务行锁，不依赖服务器默认隔离级别。Service不遍历业务明细做统计，无通用统计引擎、缓存、定时任务或新增依赖。工作台继续负责当前状态及待办，统计仅提供日期范围趋势、分布及当前闭环效率；详细口径见API第6.1节。

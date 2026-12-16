@@ -245,3 +245,10 @@ seed 初始化四种角色、三类作业和示例地点；初始管理员须由
 ## 工作台后端（2026-12-16）
 
 独立 dashboard 模块提供 GET /api/dashboard/overview，四角色按当前鉴权身份返回概览，具体字段与统计条件见 API 第6节。作业人员已批准申请按全部 APPROVED 计数，待处理申请按 RETURNED、WITHDRAWN 计数，不代表立即可操作；整改只统计当前责任人的待整改隐患。审批历史按本人审批记录条数统计。安全管理员查询全厂业务，系统管理员仅查询用户统计。仅对现有业务表执行只读聚合，不新增表、索引、缓存或任务，不实现趋势及日期分析。
+
+
+## 统计分析后端（2026-12-16）
+
+沿用现有表结构，不修改DDL、索引、视图或触发器。申请以work_permits.created_at计数（submitted_at重提时更新，不用于新增统计）；隐患以hazards.created_at计数。当前CLOSED及closed_at支持范围内登记隐患的当前闭环率、登记至最终关闭平均秒数，不关联整改复查历史，避免重复计数。类别申请/隐患分别聚合后UNION ALL再按类别合并，隐患仅通过permit_id关联唯一作业确定类别；地点使用hazards.location_id。停用基础数据仍参与查询，名称为当前名称。准确参数及响应见API第6.1节。
+
+StatisticsRepository六条聚合共用DatabaseService.readSnapshot提供的单连接、显式REPEATABLE READ只读一致性快照，成功提交、失败回滚并释放，无FOR UPDATE。UTC半开范围过滤原始created_at；仅趋势分组对时间加8小时。现有索引没有以created_at开头的独立时间索引，需记录EXPLAIN及数据规模，不承诺大数据量性能，本期不新增索引。

@@ -1,3 +1,4 @@
+import { StatisticsModule } from './modules/statistics/statistics.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { PermitsModule } from './modules/permits/permits.module';
 import { Module } from '@nestjs/common';
@@ -19,6 +20,7 @@ import { UsersModule } from './modules/users/users.module';
     DatabaseModule,
     HealthModule,
     DashboardModule,
+    StatisticsModule,
     AuthModule,
     UsersModule,
     BasicDataModule,

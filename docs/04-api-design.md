@@ -178,7 +178,7 @@ W 可读本人申请关联隐患及本人当前/历史整改任务，scope=assig
 | 方法与路径 | 权限 | 请求 | data |
 |---|---|---|---|
 | GET /dashboard/overview | ALL | — | 按角色返回下述字段 |
-| GET /statistics/overview | S | — | 作业数、隐患数、未关闭隐患数、闭环率及分布 |
+| GET /statistics/overview | S | startDate、endDate、granularity | 所选范围内新增量、当前闭环效率、趋势及分布 |
 
 Dashboard data：{roleCode,counts}，仅返回当前角色字段，计数为数字，空数据为0。接口不接受任何查询参数（包括角色和用户ID），身份取当前鉴权用户。
 - W：myTotalPermits（本人全部申请）、myPendingPermits（PENDING）、myInProgressPermits（IN_PROGRESS）、myApprovedPermits（APPROVED，展示“已批准申请”）、myPendingHandlingPermits（RETURNED和WITHDRAWN，展示“待处理申请”）、myRectificationTasks（当前assignee_id为本人且PENDING_RECTIFICATION）。
@@ -186,9 +186,39 @@ Dashboard data：{roleCode,counts}，仅返回当前角色字段，计数为数�
 - S：inProgressPermits（全厂IN_PROGRESS）、suspendedPermits（SUSPENDED）、openHazards（非CLOSED）、pendingReinspections（PENDING_REINSPECTION）、unassignedHazards（UNASSIGNED）。
 - M：totalUsers、enabledUsers（status=1）、disabledUsers（status=0），包含全部角色和本人。
 
-不按时间过滤；过期不改变统计状态；已批准和待处理指标仅表示需关注的记录，不保证立即可执行操作。隐患按当前责任人统计，不因作业取消、终止或过期排除，不将历史整改参与者计为当前任务。未关闭隐患包含待分配、待整改、待复查，子集指标不可相加作为总量。后端不返回菜单或快捷入口。独立dashboard模块以条件聚合读取现有表，无缓存、定时任务、统计表或业务行锁；不同查询间允许正常并发造成短暂差异。
+工作台不按时间过滤；过期不改变统计状态；已批准和待处理指标仅表示需关注的记录，不保证立即可执行操作。隐患按当前责任人统计，不因作业取消、终止或过期排除，不将历史整改参与者计为当前任务。未关闭隐患包含待分配、待整改、待复查，子集指标不可相加作为总量。后端不返回菜单或快捷入口。独立dashboard模块以条件聚合读取现有表，无缓存、定时任务、统计表或业务行锁；不同查询间允许正常并发造成短暂差异。
 
-Overview data：{totalPermits,totalHazards,openHazards,closureRate,permitByStatus,permitByType,hazardByStatus,hazardBySeverity,hazardByLocation}。分布数组为 {key,label,count}，类别/地点 key 为 ID，状态/等级 key 为代码；closureRate 为 0~100 数值（无隐患为 null）。第一版全量统计，不额外做日期过滤或统计表。
+### 6.1 统计分析
+
+GET /statistics/overview 仅 SAFETY_MANAGER 可访问，ADMIN 不获得该权限。拒绝未知参数；身份无效401、角色无权403、参数错误400/VALIDATION_ERROR，查询失败使用统一异常响应，不返回伪零值。
+
+- startDate、endDate：严格 YYYY-MM-DD，有效年份1000～9999，按 Asia/Shanghai 自然日解释，包含首尾日期。须同时提供或同时省略；省略时默认最近30个自然日含今天。起日不得晚于止日，最多366日，结束日期不得晚于上海今天。
+- granularity：day/month，默认day；不接受其他筛选、分页、时区或客户端身份参数。
+- 将本地起日00:00和结束次日00:00转换成UTC，以 created_at >= start AND created_at < end 过滤。趋势按上海日期/月聚合；缺失桶补0，首尾月份不扩大查询范围。period 为 YYYY-MM-DD 或 YYYY-MM。
+
+返回 data：
+
+```ts
+{
+  range: { startDate, endDate, timezone: 'Asia/Shanghai', granularity },
+  summary: {
+    newPermitCount, newHazardCount, closedHazardCount,
+    closureRate, averageClosureDurationSeconds
+  },
+  trend: [{ period, permitCount, hazardCount }],
+  workTypes: [{ workTypeId, workTypeName, permitCount, hazardCount }],
+  locations: [{ locationId, locationName, hazardCount }],
+  severities: [{ severity, hazardCount }]
+}
+```
+
+申请按 work_permits.created_at 首次创建计数，不使用 submitted_at；隐患按 hazards.created_at 登记计数，含两种来源。closedHazardCount 仅统计该范围登记、目前 CLOSED 的隐患，不限制 closed_at 必须落入范围。closureRate = closedHazardCount / newHazardCount × 100，保留两位小数，分母0为null。此值不表示历史时点闭环率，后续关闭会改变历史范围结果。
+
+averageClosureDurationSeconds 为上述已关闭隐患的 AVG(TIMESTAMPDIFF(SECOND,created_at,closed_at))，单位秒、保留两位小数，覆盖等待分配、多轮整改及复查全过程。没有已关闭隐患为null，实际零耗时为0。计数均为JSON数字，无记录为0；SQL数值类型统一映射，保留null。
+
+类别的申请数按申请创建范围统计，隐患数按隐患登记范围经关联作业确定类别，不要求作业同时在范围内，不计算两者比率。两类先分别聚合再合并，避免一对多重复计数。地点按hazards.location_id统计，类别/地点只返回范围内有业务记录的分组，按ID升序，不分页或截断；没有分组为[]。名称取当前基础数据，不提供历史名称快照。等级固定按GENERAL、MAJOR返回两项，无记录为0。
+
+不因作业状态、过期、人员或基础数据停用排除历史记录。所有业务聚合在同连接显式REPEATABLE READ、WITH CONSISTENT SNAPSHOT、READ ONLY事务中执行，无业务行锁。仅查询现有表，不加载完整业务记录、不新增表、索引、缓存或定时任务，不返回图表配置、当前状态分布或待办。
 
 ## 7. 联调及验收
 
