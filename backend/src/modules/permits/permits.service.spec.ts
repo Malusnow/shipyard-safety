@@ -20,6 +20,9 @@ const input = {
 describe('PermitsService', () => {
   const connection = {};
   const repo = {
+    start: jest.fn(),
+    complete: jest.fn(),
+    control: jest.fn(),
     lock: jest.fn(),
     find: jest.fn(),
     create: jest.fn(),
@@ -215,4 +218,119 @@ describe('PermitsService', () => {
       service.detail({ ...worker, roleCode: 'APPROVER' }, 2),
     ).rejects.toMatchObject({ status: 404 });
   });
+  it('starts only inside the permit window and locks in order', async () => {
+    permit.status = 'APPROVED';
+    await expect(service.execute(1, 2, 'start')).rejects.toMatchObject({
+      status: 409,
+    });
+    permit.plannedStartAt = '2000-01-01T00:00:00Z';
+    await service.execute(1, 2, 'start');
+    expect(repo.start).toHaveBeenCalledWith(2, expect.any(Date), connection);
+    expect(users.lockUsers.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      repo.lock.mock.invocationCallOrder.at(-1)!,
+    );
+    expect(repo.lock.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      hazards.hasOpen.mock.invocationCallOrder.at(-1)!,
+    );
+  });
+  it.each(['start', 'complete', 'resume'] as const)(
+    'blocks %s with open hazards',
+    async (action) => {
+      permit.status =
+        action === 'start'
+          ? 'APPROVED'
+          : action === 'resume'
+            ? 'SUSPENDED'
+            : 'IN_PROGRESS';
+      if (action === 'resume')
+        users.findById.mockResolvedValue({
+          ...worker,
+          roleCode: 'SAFETY_MANAGER',
+        });
+      hazards.hasOpen.mockResolvedValue(true);
+      await expect(service.execute(1, 2, action, '原因')).rejects.toMatchObject(
+        { response: { code: 'OPEN_HAZARDS' } },
+      );
+      expect(repo.start).not.toHaveBeenCalled();
+      expect(repo.complete).not.toHaveBeenCalled();
+      expect(repo.control).not.toHaveBeenCalled();
+    },
+  );
+  it('allows expired completion but rejects expired start and resume', async () => {
+    permit.plannedStartAt = '2000-01-01T00:00:00Z';
+    permit.plannedEndAt = '2000-01-02T00:00:00Z';
+    permit.status = 'APPROVED';
+    await expect(service.execute(1, 2, 'start')).rejects.toMatchObject({
+      response: { code: 'PERMIT_EXPIRED' },
+    });
+    permit.status = 'IN_PROGRESS';
+    await service.execute(1, 2, 'complete');
+    expect(repo.complete).toHaveBeenCalled();
+    users.findById.mockResolvedValue({ ...worker, roleCode: 'SAFETY_MANAGER' });
+    permit.status = 'SUSPENDED';
+    await expect(service.execute(1, 2, 'resume', '原因')).rejects.toMatchObject(
+      { response: { code: 'PERMIT_EXPIRED' } },
+    );
+  });
+  it('enforces ownership, role and suspended completion rules', async () => {
+    permit.status = 'APPROVED';
+    permit.applicantId = 8;
+    await expect(service.execute(1, 2, 'start')).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      service.execute(1, 2, 'terminate', '原因'),
+    ).rejects.toMatchObject({ status: 403 });
+    permit.applicantId = 1;
+    permit.status = 'SUSPENDED';
+    await expect(service.execute(1, 2, 'complete')).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+  it.each(['suspend', 'terminate'] as const)(
+    'allows %s despite expiry and hazards',
+    async (action) => {
+      users.findById.mockResolvedValue({
+        ...worker,
+        roleCode: 'SAFETY_MANAGER',
+      });
+      permit.status = 'IN_PROGRESS';
+      permit.plannedEndAt = '2000-01-01T00:00:00Z';
+      hazards.hasOpen.mockResolvedValue(true);
+      await service.execute(1, 2, action, '原因');
+      expect(repo.control).toHaveBeenCalledWith(
+        2,
+        action === 'suspend' ? 'SUSPENDED' : 'TERMINATED',
+        1,
+        '原因',
+        expect.any(Date),
+        connection,
+      );
+      expect(hazards.hasOpen).not.toHaveBeenCalled();
+    },
+  );
+  it.each(['start', 'resume'] as const)(
+    'enforces inclusive start and exclusive end for %s',
+    async (action) => {
+      const now = Date.parse('2030-01-01T00:00:00Z');
+      const spy = jest.spyOn(Date, 'now').mockReturnValue(now);
+      try {
+        permit.status = action === 'start' ? 'APPROVED' : 'SUSPENDED';
+        if (action === 'resume')
+          users.findById.mockResolvedValue({
+            ...worker,
+            roleCode: 'SAFETY_MANAGER',
+          });
+        permit.plannedStartAt = new Date(now).toISOString();
+        permit.plannedEndAt = new Date(now + 1000).toISOString();
+        await service.execute(1, 2, action, '原因');
+        spy.mockReturnValue(now + 1000);
+        await expect(
+          service.execute(1, 2, action, '原因'),
+        ).rejects.toMatchObject({ response: { code: 'PERMIT_EXPIRED' } });
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
 });

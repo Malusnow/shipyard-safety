@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
+  Equals,
   IsIn,
   IsInt,
   IsISO8601,
@@ -112,3 +113,10 @@ export class ApprovePermitDto {
   hazards?: ApprovalHazardDto[];
 }
 export class EmptyPermitActionDto {}
+
+export class ControlPermitDto {
+  @IsString() @Matches(/\S/u) @MaxLength(10000) reason!: string;
+}
+export class CompletePermitDto {
+  @Equals(true) siteCleared!: true;
+}

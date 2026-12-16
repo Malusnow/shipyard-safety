@@ -6,6 +6,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
+import { PermitsRepository } from '../src/modules/permits/permits.repository';
 import { HazardsRepository } from '../src/modules/hazards/hazards.repository';
 import type { Permit } from '../src/modules/permits/permits.types';
 const mysqlDescribe =
@@ -14,7 +15,8 @@ mysqlDescribe('Permits with real MySQL', () => {
   let app: INestApplication<App>,
     db: DatabaseService,
     jwt: JwtService,
-    hazards: HazardsRepository;
+    hazards: HazardsRepository,
+    repository: PermitsRepository;
   let typeId: number, locationId: number;
   const marker = `pt${Date.now()}`;
   const users: number[] = [],
@@ -55,6 +57,7 @@ mysqlDescribe('Permits with real MySQL', () => {
     db = module.get(DatabaseService);
     jwt = module.get(JwtService);
     hazards = module.get(HazardsRepository);
+    repository = module.get(PermitsRepository);
     await db.ping();
     const roles = await db.execute<RowDataPacket[]>(
       'SELECT id,code FROM roles',
@@ -370,5 +373,170 @@ mysqlDescribe('Permits with real MySQL', () => {
       (res.body as { data: { permit: Permit } }).data.permit,
     ).toMatchObject({ status: 'RETURNED', expired: true });
     await call('WORKER', 'post', `/permits/${id}/resubmit`).expect(409);
+  });
+  async function started() {
+    const id = await create();
+    await approve(id).expect(200);
+    await call('WORKER', 'post', `/permits/${id}/start`).expect(200);
+    return id;
+  }
+  const patrolBody = (id: number) => ({
+    permitId: id,
+    title: '巡查隐患',
+    description: '描述',
+    severity: 'MAJOR',
+  });
+  it('executes, suspends, resumes and completes with server times', async () => {
+    const id = await started();
+    const get = async () =>
+      (await call('SAFETY_MANAGER', 'get', `/permits/${id}`).expect(200))
+        .body as { data: { permit: Permit } };
+    const start = (await get()).data.permit.actualStartAt;
+    await call('SAFETY_MANAGER', 'post', `/permits/${id}/suspend`)
+      .send({ reason: '现场暂停' })
+      .expect(200);
+    await call('WORKER', 'post', `/permits/${id}/complete`)
+      .send({ siteCleared: true })
+      .expect(409);
+    await call('SAFETY_MANAGER', 'post', `/permits/${id}/resume`)
+      .send({ reason: '现场确认恢复' })
+      .expect(200);
+    await db.execute(
+      'UPDATE work_permits SET planned_end_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE id=?',
+      [id],
+    );
+    await call('WORKER', 'post', `/permits/${id}/complete`)
+      .send({ siteCleared: true })
+      .expect(200);
+    const p = (await get()).data.permit;
+    expect(p).toMatchObject({
+      status: 'COMPLETED',
+      actualStartAt: start,
+      lastControlBy: ids.SAFETY_MANAGER,
+      lastControlReason: '现场确认恢复',
+      expired: true,
+    });
+    expect(p.actualEndAt).not.toBeNull();
+  });
+  it('records patrol and optional suspension, blocks resume and permits termination without deleting hazards', async () => {
+    const id = await started();
+    const res = await call('SAFETY_MANAGER', 'post', '/hazards')
+      .send({ ...patrolBody(id), suspendPermit: true, reason: '停止作业' })
+      .expect(201);
+    expect(
+      (res.body as { data: { hazard: object } }).data.hazard,
+    ).toMatchObject({
+      permitId: id,
+      locationId,
+      source: 'WORK_PATROL',
+      status: 'UNASSIGNED',
+      reporterId: ids.SAFETY_MANAGER,
+    });
+    await call('SAFETY_MANAGER', 'post', `/permits/${id}/resume`)
+      .send({ reason: '恢复' })
+      .expect(409);
+    await call('SAFETY_MANAGER', 'post', '/hazards')
+      .send(patrolBody(id))
+      .expect(201);
+    await call('SAFETY_MANAGER', 'post', `/permits/${id}/terminate`)
+      .send({ reason: '终止' })
+      .expect(200);
+    await call('SAFETY_MANAGER', 'post', '/hazards')
+      .send(patrolBody(id))
+      .expect(409);
+    const rows = await db.execute<RowDataPacket[]>(
+      'SELECT id FROM hazards WHERE permit_id=?',
+      [id],
+    );
+    expect(rows).toHaveLength(2);
+  });
+  it('does not automatically suspend major patrol hazards and blocks completion', async () => {
+    const id = await started();
+    const res = await call('SAFETY_MANAGER', 'post', '/hazards')
+      .send(patrolBody(id))
+      .expect(201);
+    expect((res.body as { data: { permit: Permit } }).data.permit.status).toBe(
+      'IN_PROGRESS',
+    );
+    await call('WORKER', 'post', `/permits/${id}/complete`)
+      .send({ siteCleared: true })
+      .expect(409);
+  });
+  it('rolls back patrol insertion if suspension update fails', async () => {
+    const id = await started();
+    const spy = jest
+      .spyOn(repository, 'control')
+      .mockRejectedValueOnce(new Error('injected suspension failure'));
+    try {
+      await call('SAFETY_MANAGER', 'post', '/hazards')
+        .send({ ...patrolBody(id), suspendPermit: true, reason: '暂停' })
+        .expect(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(
+      await db.execute<RowDataPacket[]>(
+        'SELECT id FROM hazards WHERE permit_id=?',
+        [id],
+      ),
+    ).toHaveLength(0);
+    expect((await repository.find(id))!.status).toBe('IN_PROGRESS');
+  });
+  it('serializes duplicate starts and duplicate completions', async () => {
+    const id = await create();
+    await approve(id).expect(200);
+    const starts = await Promise.all([
+      call('WORKER', 'post', `/permits/${id}/start`),
+      call('WORKER', 'post', `/permits/${id}/start`),
+    ]);
+    expect(starts.map((r) => r.status).sort()).toEqual([200, 409]);
+    const ends = await Promise.all([
+      call('WORKER', 'post', `/permits/${id}/complete`).send({
+        siteCleared: true,
+      }),
+      call('WORKER', 'post', `/permits/${id}/complete`).send({
+        siteCleared: true,
+      }),
+    ]);
+    expect(ends.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+  it('serializes patrol against completion', async () => {
+    const id = await started();
+    const [patrol, complete] = await Promise.all([
+      call('SAFETY_MANAGER', 'post', '/hazards').send(patrolBody(id)),
+      call('WORKER', 'post', `/permits/${id}/complete`).send({
+        siteCleared: true,
+      }),
+    ]);
+    expect([
+      [201, 409],
+      [409, 200],
+    ]).toContainEqual([patrol.status, complete.status]);
+    const permit = (await repository.find(id))!;
+    const rows = await db.execute<RowDataPacket[]>(
+      'SELECT id FROM hazards WHERE permit_id=?',
+      [id],
+    );
+    expect(rows.length).toBe(permit.status === 'COMPLETED' ? 0 : 1);
+  });
+  it('enforces required permit, allowed sources and location consistency in SQL', async () => {
+    const id = await started();
+    for (const [permitId, source, place] of [
+      [null, 'WORK_PATROL', locationId],
+      [id, 'INVALID_SOURCE', locationId],
+      [id, 'WORK_PATROL', locationId + 1000000],
+    ]) {
+      await expect(
+        db.execute(
+          "INSERT INTO hazards (permit_id,location_id,reporter_id,title,description,source,severity) VALUES (?,?,?,'测试','描述',?,'GENERAL')",
+          [
+            permitId as number | null,
+            place as number,
+            ids.SAFETY_MANAGER,
+            source as string,
+          ],
+        ),
+      ).rejects.toThrow();
+    }
   });
 });

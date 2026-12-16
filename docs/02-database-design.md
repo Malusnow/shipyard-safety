@@ -12,7 +12,7 @@ erDiagram
  work_locations ||--o{ work_permits : location
  work_locations ||--o{ hazards : location
  work_permits ||--o{ approval_records : approvals
- work_permits o|--o{ hazards : related
+ work_permits ||--o{ hazards : related
  users ||--o{ approval_records : approver
  users ||--o{ hazards : reporter
  users o|--o{ hazards : assignee
@@ -24,7 +24,7 @@ erDiagram
  users ||--o{ reinspection_records : inspector
 ```
 
-每个用户仅属于一个固定角色。隐患可独立登记，也可关联作业；不保存 approval_id。复查仅关联具体整改记录。审批与整改历史追加保存，不保留申请内容快照。
+每个用户仅属于一个固定角色。隐患必须关联具体作业，地点由作业确定；不保存 approval_id。复查仅关联具体整改记录。审批与整改历史追加保存，不保留申请内容快照。
 
 ## 2. 逻辑结构与字段
 
@@ -113,7 +113,7 @@ PK 为主键，FK 为外键，UQ 为唯一约束；未注明 NOT NULL 的字段�
 | 字段 | 类型 | 约束与默认值 | 含义 |
 |---|---|---|---|
 | id | INT | AUTO_INCREMENT PRIMARY KEY | 主键 |
-| permit_id | INT | NULL; FK → work_permits.id | 关联作业 |
+| permit_id | INT | NOT NULL; FK → work_permits.id | 关联作业 |
 | location_id | INT | NOT NULL; FK → work_locations.id | 作业地点 |
 | reporter_id | INT | NOT NULL; FK → users.id | 登记人 |
 | assignee_id | INT | NULL; FK → users.id | 当前整改责任人 |
@@ -153,7 +153,7 @@ PK 为主键，FK 为外键，UQ 为唯一约束；未注明 NOT NULL 的字段�
 
 - 作业：PENDING 待审批、RETURNED 已退回、APPROVED 已批准、IN_PROGRESS 作业中、SUSPENDED 已暂停、COMPLETED 已完成、WITHDRAWN 已撤回、CANCELLED 已取消、TERMINATED 已终止。
 - 隐患：UNASSIGNED 待分配、PENDING_RECTIFICATION 待整改、PENDING_REINSPECTION 待复查、CLOSED 已关闭。
-- 审批：APPROVED / RETURNED；复查：PASSED / FAILED；等级：GENERAL / MAJOR；来源：APPROVAL / WORK_PATROL / ROUTINE_PATROL。
+- 审批：APPROVED / RETURNED；复查：PASSED / FAILED；等级：GENERAL / MAJOR；来源：APPROVAL / WORK_PATROL。
 - 用户及基础数据 status：1 启用，0 停用。
 - 作业编号、隐患编号根据主键展示（WP-000001、HZ-000001），不单独存储。
 
@@ -185,7 +185,7 @@ PK 为主键，FK 为外键，UQ 为唯一约束；未注明 NOT NULL 的字段�
 | 整改提交 | rectifications + hazards |
 | 复查 | reinspection_records + hazards |
 
-事务内使用同一连接，先锁定关联作业（如有），再锁定隐患，之后读取和校验最新状态，写入记录并提交；失败回滚。涉及关联作业的隐患新增、关闭及作业状态转换均遵循相同锁顺序，避免并发绕过未关闭隐患检查。复查唯一约束防止同一整改重复复查。
+事务内使用同一连接，先锁定关联作业，再锁定隐患，之后读取和校验最新状态，写入记录并提交；失败回滚。涉及关联作业的隐患新增、关闭及作业状态转换均遵循相同锁顺序，避免并发绕过未关闭隐患检查。复查唯一约束防止同一整改重复复查。
 
 ## 5. 索引
 
@@ -219,3 +219,9 @@ seed 初始化四种角色、三类作业和示例地点；初始管理员须由
 ## 8. 本轮补充决策与限制
 
 根据 PRD 及后续讨论，将异常状态、隐患来源、退回可编辑字段、责任人重新分配落实为上述默认方案。为满足暂停处置依据记录，新增 last_control_by / last_control_at / last_control_reason，仅保存最近一次暂停、恢复或终止操作，不声称具备完整管控日志。不引入额外基本表、整改期限或申请快照。开发进度已记录在目标 MySQL 的现有表结构上完成真实业务测试；本阶段另验证申请审批事务与并发。尚未完成从空库重新执行全套 DDL 的验证。
+
+## 9. 开发阶段结构调整（2026-12-16）
+
+隐患 permit_id 收紧为 NOT NULL；来源 CHECK 仅允许 APPROVAL/WORK_PATROL，删除旧来源与可空关联的组合 CHECK。保留 location_id、外键、索引和地点一致性触发器，地点仅由关联作业确定；触发器不再判断可空作业，v_hazard_details 使用 INNER JOIN 作业。整改及复查结构不变。
+
+开发数据无需保留，直接按 schema.sql 重建开发库并执行 database/seed.sql、后端 db:seed；不提供迁移、恢复脚本或旧数据兼容分支。执行实际重建需要数据库 DDL 权限。

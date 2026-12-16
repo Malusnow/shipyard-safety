@@ -56,8 +56,8 @@ export interface ApprovalHazard {
 }
 export interface PermitHazard extends ApprovalHazard {
   id: number;
-  permitId: number | null;
-  permitTitle: string | null;
+  permitId: number;
+  permitTitle: string;
   locationId: number;
   locationName: string;
   reporterId: number;
@@ -65,7 +65,7 @@ export interface PermitHazard extends ApprovalHazard {
   assigneeId: number | null;
   assigneeName: string | null;
   assignedBy: number | null;
-  source: 'APPROVAL' | 'WORK_PATROL' | 'ROUTINE_PATROL';
+  source: 'APPROVAL' | 'WORK_PATROL';
   status:
     'UNASSIGNED' | 'PENDING_RECTIFICATION' | 'PENDING_REINSPECTION' | 'CLOSED';
   createdAt: string;

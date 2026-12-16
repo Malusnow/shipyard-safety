@@ -10,7 +10,6 @@ const statuses = {
 const sources = {
   APPROVAL: '作业前检查',
   WORK_PATROL: '作业中巡查',
-  ROUTINE_PATROL: '日常巡查',
 };
 export function PermitHazards({ hazards }: { hazards: PermitHazard[] }) {
   return (

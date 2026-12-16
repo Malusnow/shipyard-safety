@@ -78,14 +78,14 @@ CREATE TABLE approval_records (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 CREATE TABLE hazards (
  id INT AUTO_INCREMENT PRIMARY KEY,
- permit_id INT,
+ permit_id INT NOT NULL,
  location_id INT NOT NULL,
  reporter_id INT NOT NULL,
  assignee_id INT,
  assigned_by INT,
  title VARCHAR(100) NOT NULL,
  description TEXT NOT NULL,
- source VARCHAR(20) NOT NULL CHECK (source IN ('APPROVAL','WORK_PATROL','ROUTINE_PATROL')),
+ source VARCHAR(20) NOT NULL CHECK (source IN ('APPROVAL','WORK_PATROL')),
  severity VARCHAR(20) NOT NULL CHECK (severity IN ('GENERAL','MAJOR')),
  status VARCHAR(24) NOT NULL DEFAULT 'UNASSIGNED',
  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -93,7 +93,6 @@ CREATE TABLE hazards (
  closed_at DATETIME,
  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  CHECK (status IN ('UNASSIGNED','PENDING_RECTIFICATION','PENDING_REINSPECTION','CLOSED')),
- CHECK ((source='ROUTINE_PATROL' AND permit_id IS NULL) OR (source IN ('APPROVAL','WORK_PATROL') AND permit_id IS NOT NULL)),
  CHECK ((status='UNASSIGNED' AND assignee_id IS NULL AND assigned_by IS NULL AND assigned_at IS NULL) OR (status<>'UNASSIGNED' AND assignee_id IS NOT NULL AND assigned_by IS NOT NULL AND assigned_at IS NOT NULL)),
  CHECK ((status='CLOSED' AND closed_at IS NOT NULL) OR (status<>'CLOSED' AND closed_at IS NULL)),
  FOREIGN KEY (permit_id) REFERENCES work_permits(id) ON DELETE RESTRICT,
@@ -135,19 +134,19 @@ SELECT h.*, l.name AS location_name, p.title AS permit_title,
  r.real_name AS reporter_name, a.real_name AS assignee_name
 FROM hazards h JOIN work_locations l ON l.id=h.location_id
 JOIN users r ON r.id=h.reporter_id LEFT JOIN users a ON a.id=h.assignee_id
-LEFT JOIN work_permits p ON p.id=h.permit_id;
+JOIN work_permits p ON p.id=h.permit_id;
 
 -- Guard redundant location references; service still checks authorization and workflow.
 DELIMITER $$
 CREATE TRIGGER trg_hazard_location_insert BEFORE INSERT ON hazards FOR EACH ROW
 BEGIN
- IF NEW.permit_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM work_permits WHERE id=NEW.permit_id AND location_id=NEW.location_id) THEN
+ IF NOT EXISTS (SELECT 1 FROM work_permits WHERE id=NEW.permit_id AND location_id=NEW.location_id) THEN
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Hazard location must match permit location';
  END IF;
 END$$
 CREATE TRIGGER trg_hazard_location_update BEFORE UPDATE ON hazards FOR EACH ROW
 BEGIN
- IF NEW.permit_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM work_permits WHERE id=NEW.permit_id AND location_id=NEW.location_id) THEN
+ IF NOT EXISTS (SELECT 1 FROM work_permits WHERE id=NEW.permit_id AND location_id=NEW.location_id) THEN
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Hazard location must match permit location';
  END IF;
 END$$

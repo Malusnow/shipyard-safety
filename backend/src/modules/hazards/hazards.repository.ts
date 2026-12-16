@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import type { RowDataPacket } from 'mysql2';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import type { PoolConnection } from 'mysql2/promise';
 import { DatabaseService } from '../../database/database.service';
-import type { ApprovalHazardDto } from '../permits/dto/permits.dto';
+import type { HazardFields } from './hazards.types';
 interface HazardRow extends RowDataPacket {
   id: number;
-  permit_id: number | null;
-  permit_title: string | null;
+  permit_id: number;
+  permit_title: string;
   location_id: number;
   location_name: string;
   reporter_id: number;
@@ -16,7 +16,7 @@ interface HazardRow extends RowDataPacket {
   assigned_by: number | null;
   title: string;
   description: string;
-  source: 'APPROVAL' | 'WORK_PATROL' | 'ROUTINE_PATROL';
+  source: 'APPROVAL' | 'WORK_PATROL';
   severity: 'GENERAL' | 'MAJOR';
   status:
     'UNASSIGNED' | 'PENDING_RECTIFICATION' | 'PENDING_REINSPECTION' | 'CLOSED';
@@ -39,7 +39,7 @@ export class HazardsRepository {
     permitId: number,
     locationId: number,
     reporterId: number,
-    dto: ApprovalHazardDto,
+    dto: HazardFields,
     connection: PoolConnection,
   ) {
     await connection.execute(
@@ -54,13 +54,43 @@ export class HazardsRepository {
       ],
     );
   }
+  async createPatrol(
+    permitId: number,
+    locationId: number,
+    reporterId: number,
+    dto: HazardFields,
+    connection: PoolConnection,
+  ) {
+    const [result] = await connection.execute<ResultSetHeader>(
+      "INSERT INTO hazards (permit_id,location_id,reporter_id,title,description,source,severity,status,created_at,updated_at) VALUES (?,?,?,?,?,'WORK_PATROL',?,'UNASSIGNED',UTC_TIMESTAMP(),UTC_TIMESTAMP())",
+      [
+        permitId,
+        locationId,
+        reporterId,
+        dto.title,
+        dto.description,
+        dto.severity,
+      ],
+    );
+    return result.insertId;
+  }
   async forPermit(id: number, connection?: PoolConnection) {
     const sql =
       'SELECT * FROM v_hazard_details WHERE permit_id=? ORDER BY created_at ASC,id ASC';
     const rows = connection
       ? (await connection.execute<HazardRow[]>(sql, [id]))[0]
       : await this.database.execute<HazardRow[]>(sql, [id]);
-    return rows.map((row) => ({
+    return rows.map((row) => this.map(row));
+  }
+  async find(id: number, connection: PoolConnection) {
+    const [rows] = await connection.execute<HazardRow[]>(
+      'SELECT * FROM v_hazard_details WHERE id=?',
+      [id],
+    );
+    return rows[0] ? this.map(rows[0]) : null;
+  }
+  private map(row: HazardRow) {
+    return {
       id: row.id,
       permitId: row.permit_id,
       permitTitle: row.permit_title,
@@ -80,6 +110,6 @@ export class HazardsRepository {
       assignedAt: row.assigned_at?.toISOString() ?? null,
       closedAt: row.closed_at?.toISOString() ?? null,
       updatedAt: row.updated_at.toISOString(),
-    }));
+    };
   }
 }

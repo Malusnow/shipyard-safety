@@ -7,16 +7,17 @@ import { HazardsModule } from '../hazards/hazards.module';
 import { PermitsController } from './permits.controller';
 import { ApprovalsController } from './approvals.controller';
 import { PermitsService } from './permits.service';
-import { PermitsRepository } from './permits.repository';
+import { PermitsDataModule } from './permits-data.module';
 @Module({
   imports: [
     DatabaseModule,
+    PermitsDataModule,
     AuthModule,
     UsersModule,
     BasicDataModule,
     HazardsModule,
   ],
   controllers: [PermitsController, ApprovalsController],
-  providers: [PermitsService, PermitsRepository],
+  providers: [PermitsService],
 })
 export class PermitsModule {}

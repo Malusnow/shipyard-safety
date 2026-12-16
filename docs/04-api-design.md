@@ -130,18 +130,18 @@ W 列表及完整详情仅本人申请；非本人整改任务只通过隐患详
 
 ## 5. 隐患闭环
 
-Hazard={id,permitId,permitTitle,locationId,locationName,reporterId,reporterName,assigneeId,assigneeName,assignedBy,title,description,source,severity,status,createdAt,assignedAt,closedAt,updatedAt}；可空字段使用 null。Rectification={id,hazardId,rectifierId,rectifierName,content,createdAt}；Reinspection={id,rectificationId,inspectorId,inspectorName,result,opinion,createdAt}。
+Hazard={id,permitId,permitTitle,locationId,locationName,reporterId,reporterName,assigneeId,assigneeName,assignedBy,title,description,source,severity,status,createdAt,assignedAt,closedAt,updatedAt}；permitId、permitTitle 非空，其余可空字段使用 null。Rectification={id,hazardId,rectifierId,rectifierName,content,createdAt}；Reinspection={id,rectificationId,inspectorId,inspectorName,result,opinion,createdAt}。
 
 | 方法与路径 | 权限 | 请求 | data |
 |---|---|---|---|
 | GET /hazards | W,A,S | page,pageSize,keyword?,status?,severity?,permitId?,locationId?,scope? | Page<Hazard> |
-| GET /hazards/:id | W,A,S | — | {hazard,attempts:[{rectification,reinspection:null或对象}],permitContext:null或{ id,title,locationName,status }} |
-| POST /hazards | S | HazardInput | {hazard,permit:null或Permit} |
+| GET /hazards/:id | W,A,S | — | {hazard,attempts:[{rectification,reinspection:null或对象}],permitContext:{ id,title,locationName,status }} |
+| POST /hazards | S | HazardInput | {hazard,permit:Permit} |
 | POST /hazards/:id/assign | S | assigneeId | Hazard |
 | POST /hazards/:id/rectifications | W | content | {hazard,rectification} |
 | POST /hazards/:id/reinspections | S | rectificationId,result,opinion | {hazard,reinspection} |
 
-HazardInput={title,description,severity,permitId?,locationId?,suspendPermit?,reason?}。severity=GENERAL/MAJOR。独立登记必须提供 locationId，permitId 为空，source=ROUTINE_PATROL；关联登记由 permitId 推导地点（若传 locationId 必须一致），source=WORK_PATROL，仅 IN_PROGRESS/SUSPENDED 可登记；suspendPermit=true 仅 IN_PROGRESS 且 reason 必填，由管理员主动确认；登记与暂停同事务。未选暂停则不改变作业状态，重大隐患提示必须遵守现场安全要求，不视为允许违规继续作业。审批来源只能通过审批接口写入。
+HazardInput={title,description,severity,permitId,suspendPermit?,reason?}。severity=GENERAL/MAJOR。permitId 必填且不接受 null；不接受 locationId，由关联作业推导地点，source=WORK_PATROL，仅 IN_PROGRESS/SUSPENDED 可登记；suspendPermit=true 仅 IN_PROGRESS 且 reason 必填，由管理员主动确认；登记与暂停同事务。未选暂停则不改变作业状态，重大隐患提示必须遵守现场安全要求，不视为允许违规继续作业。审批来源只能通过审批接口写入。
 
 W 可读本人申请关联隐患及本人当前/历史整改任务，scope=assigned 时仅当前责任人，scope=history 时仅曾提交整改者；默认并集。A 仅可读其审批范围内作业的关联隐患；S 可读全部。非当前责任人不得提交整改。历史责任人只读本人历史整改及对应复查，不能查看后续其他责任人的整改内容，除非另有本人作业权限。scope 仅 W 使用。
 
@@ -184,3 +184,11 @@ Overview data：{totalPermits,totalHazards,openHazards,closureRate,permitByStatu
 本阶段实现第4节申请创建、查询、编辑、重新提交、审批、本人审批历史、撤回和取消接口；审批退回可同时登记零至多条隐患。批准、重提均检查所有未关闭关联隐患。无参数动作也拒绝客户端附加状态或身份字段。
 
 不实现 start/suspend/resume/complete/terminate、第5节隐患接口、第6节工作台统计，也不实现前端。关联隐患通过申请详情只读返回；带隐患退回的申请须等待后续整改复查模块关闭隐患后才能重提。
+
+## 9. 作业执行与监管后端阶段（2026-12-16）
+
+补齐 start/suspend/resume/complete/terminate 及 POST /hazards，成功响应沿用第4、5节。complete 的 siteCleared 必须为布尔 true；reason 非空白、最长10000字符。start 无业务字段。各动作均拒绝未知字段；巡查不接受 locationId、source、reporterId、status，permitId 为必填正整数。suspendPermit 可省略或为布尔值，true 时 reason 必填；传入的 reason 非空白且最长10000字符。标题最长100、描述最长10000。
+
+开始与恢复均要求 plannedStartAt <= now < plannedEndAt。暂停、终止及巡查允许处理已过期的执行中/暂停作业；完成允许记录过期后的实际完成，均不延长许可。最近管控字段仅由暂停、恢复、终止更新；恢复保留原实际开始时间。
+
+本阶段暂不实现隐患列表、独立详情、分配、整改、复查和统计。关联隐患仍通过申请详情读取，不提供临时关闭接口。来源只允许 APPROVAL/WORK_PATROL，关联作业和地点字段非空，不支持独立登记。

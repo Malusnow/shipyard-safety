@@ -22,6 +22,8 @@ import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PermitsService } from './permits.service';
 import {
   ApprovePermitDto,
+  CompletePermitDto,
+  ControlPermitDto,
   CreatePermitDto,
   EditPermitDto,
   EmptyPermitActionDto,
@@ -92,6 +94,84 @@ export class PermitsController {
       code: 'OK',
       message: '成功',
       data: await this.service.approve(req.user.id, params.id, dto),
+    };
+  }
+  @Post(':id/start') @HttpCode(200) @Roles('WORKER') async start(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: EmptyPermitActionDto,
+  ) {
+    void dto;
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.execute(req.user.id, params.id, 'start'),
+    };
+  }
+  @Post(':id/complete') @HttpCode(200) @Roles('WORKER') async complete(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: CompletePermitDto,
+  ) {
+    void dto;
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.execute(req.user.id, params.id, 'complete'),
+    };
+  }
+  @Post(':id/suspend') @HttpCode(200) @Roles('SAFETY_MANAGER') async suspend(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: ControlPermitDto,
+  ) {
+    void dto;
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.execute(
+        req.user.id,
+        params.id,
+        'suspend',
+        dto.reason,
+      ),
+    };
+  }
+  @Post(':id/resume') @HttpCode(200) @Roles('SAFETY_MANAGER') async resume(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: ControlPermitDto,
+  ) {
+    void dto;
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.execute(
+        req.user.id,
+        params.id,
+        'resume',
+        dto.reason,
+      ),
+    };
+  }
+  @Post(':id/terminate')
+  @HttpCode(200)
+  @Roles('SAFETY_MANAGER')
+  async terminate(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: PermitIdParams,
+    @Body() dto: ControlPermitDto,
+  ) {
+    void dto;
+    return {
+      code: 'OK',
+      message: '成功',
+      data: await this.service.execute(
+        req.user.id,
+        params.id,
+        'terminate',
+        dto.reason,
+      ),
     };
   }
   @Post(':id/resubmit') @HttpCode(200) @Roles('WORKER') async resubmit(

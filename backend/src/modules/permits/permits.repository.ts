@@ -246,6 +246,42 @@ export class PermitsRepository {
       connection,
     );
   }
+  async start(id: number, now: Date, connection: PoolConnection) {
+    await this.execute<ResultSetHeader>(
+      "UPDATE work_permits SET status='IN_PROGRESS',actual_start_at=?,updated_at=? WHERE id=?",
+      [now, now, id],
+      connection,
+    );
+  }
+  async complete(id: number, now: Date, connection: PoolConnection) {
+    await this.execute<ResultSetHeader>(
+      "UPDATE work_permits SET status='COMPLETED',actual_end_at=?,updated_at=? WHERE id=?",
+      [now, now, id],
+      connection,
+    );
+  }
+  async control(
+    id: number,
+    status: 'SUSPENDED' | 'IN_PROGRESS' | 'TERMINATED',
+    actorId: number,
+    reason: string,
+    now: Date,
+    connection: PoolConnection,
+  ) {
+    await this.execute<ResultSetHeader>(
+      `UPDATE work_permits SET status=?,last_control_by=?,last_control_at=?,last_control_reason=?,updated_at=?${status === 'TERMINATED' ? ',actual_end_at=?' : ''} WHERE id=?`,
+      [
+        status,
+        actorId,
+        now,
+        reason,
+        now,
+        ...(status === 'TERMINATED' ? [now] : []),
+        id,
+      ],
+      connection,
+    );
+  }
   private mapApproval(row: ApprovalRow): Approval {
     return {
       id: row.id,

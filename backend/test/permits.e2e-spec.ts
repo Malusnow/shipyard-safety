@@ -6,6 +6,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { DatabaseService } from '../src/database/database.service';
 import { PermitsModule } from '../src/modules/permits/permits.module';
+import { HazardsService } from '../src/modules/hazards/hazards.service';
 import { PermitsService } from '../src/modules/permits/permits.service';
 const input = {
   workTypeId: 1,
@@ -29,8 +30,10 @@ describe('Permits HTTP boundary', () => {
     created_at: new Date(),
     updated_at: new Date(),
   };
+  const patrol = { create: jest.fn() };
   const db = { execute: jest.fn() };
   const service = {
+    execute: jest.fn(),
     create: jest.fn(),
     list: jest.fn(),
     detail: jest.fn(),
@@ -54,6 +57,8 @@ describe('Permits HTTP boundary', () => {
     })
       .overrideProvider(DatabaseService)
       .useValue(db)
+      .overrideProvider(HazardsService)
+      .useValue(patrol)
       .overrideProvider(PermitsService)
       .useValue(service)
       .compile();
@@ -185,12 +190,75 @@ describe('Permits HTTP boundary', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
   });
-  it('does not expose later stage actions', async () => {
-    await call('post', '/2/start').expect(404);
+  it('exposes execution but restricts patrol to safety managers', async () => {
+    await call('post', '/2/start').expect(200);
     await request(app.getHttpServer())
       .post('/api/hazards')
       .set('Authorization', `Bearer ${token}`)
       .send({})
-      .expect(404);
+      .expect(403);
+  });
+  it.each([false, 'true', 1, null, undefined])(
+    'requires explicit site clearance %s',
+    async (siteCleared) => {
+      await call('post', '/2/complete').send({ siteCleared }).expect(400);
+    },
+  );
+  it('accepts clearance and rejects extra action fields', async () => {
+    await call('post', '/2/complete').send({ siteCleared: true }).expect(200);
+    await call('post', '/2/start').send({ status: 'IN_PROGRESS' }).expect(400);
+  });
+  it.each(['suspend', 'resume', 'terminate'])(
+    'requires safety manager and reason for %s',
+    async (action) => {
+      await call('post', `/2/${action}`).send({ reason: '原因' }).expect(403);
+      db.execute.mockResolvedValue([{ ...actor, role_code: 'SAFETY_MANAGER' }]);
+      await call('post', `/2/${action}`).send({ reason: ' ' }).expect(400);
+      await call('post', `/2/${action}`).send({ reason: '原因' }).expect(200);
+    },
+  );
+  it.each([
+    {},
+    { permitId: null },
+    { permitId: '2' },
+    { locationId: 1 },
+    { source: 'APPROVAL' },
+    { suspendPermit: true },
+    { suspendPermit: null },
+  ])('rejects invalid patrol %j', async (change) => {
+    db.execute.mockResolvedValue([{ ...actor, role_code: 'SAFETY_MANAGER' }]);
+    await request(app.getHttpServer())
+      .post('/api/hazards')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        permitId: 2,
+        title: '隐患',
+        description: '描述',
+        severity: 'GENERAL',
+        ...change,
+        ...(Object.keys(change).length === 0 ? { permitId: undefined } : {}),
+      })
+      .expect(400);
+    expect(patrol.create).not.toHaveBeenCalled();
+  });
+  it('accepts explicit patrol suspension', async () => {
+    db.execute.mockResolvedValue([{ ...actor, role_code: 'SAFETY_MANAGER' }]);
+    const body = {
+      permitId: 2,
+      title: '隐患',
+      description: '描述',
+      severity: 'MAJOR',
+      suspendPermit: true,
+      reason: '原因',
+    };
+    await request(app.getHttpServer())
+      .post('/api/hazards')
+      .set('Authorization', `Bearer ${token}`)
+      .send(body)
+      .expect(201);
+    expect(patrol.create).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining(body),
+    );
   });
 });

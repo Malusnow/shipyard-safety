@@ -252,3 +252,15 @@ PermitCreatePage 渲染 PermitForm 并传入 onSubmit；Form 校验后调用回�
 - 修改现有 routes.config 注册实际页面、Sidebar 读取导航来源，以及 basic-data 选项请求与 Hook；不修改 Router、认证流程、后端、数据库和接口契约。不接入工作台统计或后续执行、巡查、整改、复查动作。
 
 验证与未验证事项见 progress.md 的申请与审批前端实施记录。
+
+## 11. 作业执行与监管后端（2026-12-16）
+
+PermitsController/PermitsService 补齐 start、complete、suspend、resume、terminate；Repository 使用明确 SQL 同步写状态、实际时间及最近管控信息，不引入通用工作流。开始及恢复检查许可窗口；完成必须确认清理且无未关闭隐患，过期仍允许记录实际完成。暂停和终止不受隐患或过期阻断。
+
+HazardsModule 注册 HazardsController、HazardsService，POST /hazards 仅登记作业巡查隐患。全部隐患必须关联作业，仅 APPROVAL/WORK_PATROL，地点从锁定的作业取得。审批隐患仍由审批事务写入。分配整改复查、独立隐患查询接口暂不实现。
+
+PermitsDataModule 只注册并导出 PermitsRepository，供 PermitsModule 和 HazardsModule 共用，避免模块循环；不增加业务中间层。HazardsRepository 的写入字段类型归属 hazards，不依赖审批 DTO。
+
+调用链：JWT/角色 Guard → Controller/DTO → PermitsService 或 HazardsService → Users/Permits/Hazards Repository → MySQL。写入先锁操作者并复核身份，再锁作业，需要阻断隐患时按 ID 锁隐患；使用锁定读最新状态，取得所需锁后判断许可时间。巡查与可选暂停共用事务连接，失败整体回滚；完成与巡查通过作业行锁串行。已有查询、统一响应和并发错误映射继续复用。
+
+本阶段只同步前端隐患类型和来源文案，不开发执行监管交互；隐患均进入待分配状态，闭环功能仍留后续。

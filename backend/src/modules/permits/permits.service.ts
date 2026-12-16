@@ -194,6 +194,62 @@ export class PermitsService {
       return this.detailData(updated!, actor, connection);
     });
   }
+  private window(permit: Permit, now: Date) {
+    if (now.getTime() < Date.parse(permit.plannedStartAt))
+      throw new ConflictException('尚未到许可开始时间');
+    if (now.getTime() >= Date.parse(permit.plannedEndAt))
+      throw new ConflictException({
+        code: 'PERMIT_EXPIRED',
+        message: '许可已过期',
+        data: null,
+      });
+  }
+  execute(
+    userId: number,
+    id: number,
+    action: 'start' | 'complete' | 'suspend' | 'resume' | 'terminate',
+    reason?: string,
+  ) {
+    return this.database.transaction(async (connection) => {
+      const worker = action === 'start' || action === 'complete';
+      await this.authorizeWrite(
+        userId,
+        worker ? 'WORKER' : 'SAFETY_MANAGER',
+        connection,
+      );
+      const permit = await this.requirePermit(id, connection);
+      if (worker) this.own(permit, userId);
+      const allowed: Record<typeof action, Permit['status'][]> = {
+        start: ['APPROVED'],
+        complete: ['IN_PROGRESS'],
+        suspend: ['IN_PROGRESS'],
+        resume: ['SUSPENDED'],
+        terminate: ['IN_PROGRESS', 'SUSPENDED'],
+      };
+      this.state(permit, allowed[action]);
+      if (action === 'start' || action === 'resume' || action === 'complete')
+        await this.noOpen(id, connection);
+      const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+      if (action === 'start' || action === 'resume') this.window(permit, now);
+      if (action === 'start') await this.repository.start(id, now, connection);
+      else if (action === 'complete')
+        await this.repository.complete(id, now, connection);
+      else
+        await this.repository.control(
+          id,
+          action === 'suspend'
+            ? 'SUSPENDED'
+            : action === 'resume'
+              ? 'IN_PROGRESS'
+              : 'TERMINATED',
+          userId,
+          reason!,
+          now,
+          connection,
+        );
+      return this.repository.find(id, connection);
+    });
+  }
   withdraw(userId: number, id: number) {
     return this.change(userId, id, ['PENDING'], 'WITHDRAWN');
   }

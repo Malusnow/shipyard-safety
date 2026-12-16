@@ -21,6 +21,7 @@ mysqlDescribe('Users API with real MySQL', () => {
   let approverRole: number;
   let locationId: number;
   let typeId: number;
+  let permitOwnerId: number;
   const userIds: number[] = [];
   const permitIds: number[] = [];
   const hazardIds: number[] = [];
@@ -86,6 +87,8 @@ mysqlDescribe('Users API with real MySQL', () => {
         [marker],
       )
     ).insertId;
+    permitOwnerId = await createUser('permit-owner');
+    await patch(permitOwnerId, { realName: '关联作业申请人' }).expect(200);
   });
   afterAll(async () => {
     if (database) {
@@ -261,9 +264,15 @@ mysqlDescribe('Users API with real MySQL', () => {
     'checks actual hazard state %s',
     async (status) => {
       const id = await createUser(status);
+      const permit = await database.execute<ResultSetHeader>(
+        "INSERT INTO work_permits (applicant_id,work_type_id,location_id,title,description,safety_measures,planned_start_at,planned_end_at,status,actual_start_at) VALUES (?,?,?,?,?,?,'2026-01-01','2026-01-02','IN_PROGRESS','2026-01-01')",
+        [permitOwnerId, typeId, locationId, marker, marker, marker],
+      );
+      permitIds.push(permit.insertId);
       const result = await database.execute<ResultSetHeader>(
-        `INSERT INTO hazards (location_id, reporter_id, assignee_id, assigned_by, title, description, source, severity, status, assigned_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, 'ROUTINE_PATROL', 'GENERAL', ?, UTC_TIMESTAMP(), ?)`,
+        `INSERT INTO hazards (permit_id, location_id, reporter_id, assignee_id, assigned_by, title, description, source, severity, status, assigned_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'WORK_PATROL', 'GENERAL', ?, UTC_TIMESTAMP(), ?)`,
         [
+          permit.insertId,
           locationId,
           adminId,
           id,
