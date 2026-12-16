@@ -19,6 +19,7 @@ export function usePermitPatrolMutation(id: number, onSaved: () => void) {
       if (useAuthStore.getState().token !== token) return;
 
       await client.invalidateQueries({ queryKey: ['permits', token] });
+      await client.invalidateQueries({ queryKey: ['hazards', token, 'list'] });
 
       if (useAuthStore.getState().token !== token) return;
 

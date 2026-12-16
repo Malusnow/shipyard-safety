@@ -71,8 +71,12 @@ export interface PermitHazard extends ApprovalHazard {
   locationName: string;
   reporterId: number;
   reporterName: string;
+  reporterEmployeeNo: string;
   assigneeId: number | null;
   assigneeName: string | null;
+  assigneeEmployeeNo: string | null;
+  assignedByName: string | null;
+  assignedByEmployeeNo: string | null;
   assignedBy: number | null;
   source: 'APPROVAL' | 'WORK_PATROL';
   status:

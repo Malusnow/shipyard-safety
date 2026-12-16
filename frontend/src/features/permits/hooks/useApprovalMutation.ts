@@ -15,6 +15,7 @@ export function useApprovalMutation(id: number) {
       await Promise.all([
         client.invalidateQueries({ queryKey: ['permits', token] }),
         client.invalidateQueries({ queryKey: ['approvals', token] }),
+        client.invalidateQueries({ queryKey: ['hazards', token, 'list'] }),
       ]);
       if (useAuthStore.getState().token === token)
         void message.success('审批已提交');

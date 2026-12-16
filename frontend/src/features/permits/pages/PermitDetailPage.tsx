@@ -266,7 +266,14 @@ export function PermitDetailPage() {
           )
         }
       >
-        <PermitHazards hazards={hazards} />
+        <PermitHazards
+          hazards={hazards}
+          onView={(h) =>
+            void navigate(`/hazards/${h.id}`, {
+              state: { hazardFrom: `/permits/${id}`, permitFrom: back },
+            })
+          }
+        />
       </Card>
 
       {user.roleCode === 'APPROVER' && p.status === 'PENDING' && (

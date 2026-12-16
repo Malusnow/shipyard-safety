@@ -1,4 +1,4 @@
-import { Table, Tag } from 'antd';
+import { Button, Table, Tag } from 'antd';
 import type { PermitHazard } from '../types';
 import { formatPermitTime } from '../permit-status';
 const statuses = {
@@ -11,7 +11,13 @@ const sources = {
   APPROVAL: '作业前检查',
   WORK_PATROL: '作业中巡查',
 };
-export function PermitHazards({ hazards }: { hazards: PermitHazard[] }) {
+export function PermitHazards({
+  hazards,
+  onView,
+}: {
+  hazards: PermitHazard[];
+  onView: (hazard: PermitHazard) => void;
+}) {
   return (
     <Table
       rowKey="id"
@@ -27,6 +33,14 @@ export function PermitHazards({ hazards }: { hazards: PermitHazard[] }) {
       }}
       columns={[
         { title: '标题', dataIndex: 'title' },
+        {
+          title: '操作',
+          render: (_, h) => (
+            <Button type="link" onClick={() => onView(h)}>
+              查看详情
+            </Button>
+          ),
+        },
         {
           title: '等级',
           dataIndex: 'severity',
@@ -46,11 +60,17 @@ export function PermitHazards({ hazards }: { hazards: PermitHazard[] }) {
           dataIndex: 'status',
           render: (v: PermitHazard['status']) => statuses[v],
         },
-        { title: '登记人', dataIndex: 'reporterName' },
+        {
+          title: '登记人',
+          render: (_, h) => `${h.reporterName}（${h.reporterEmployeeNo}）`,
+        },
         {
           title: '责任人',
           dataIndex: 'assigneeName',
-          render: (v: string | null) => v ?? '未分配',
+          render: (_, h) =>
+            h.assigneeId === null
+              ? '未分配'
+              : `${h.assigneeName}（${h.assigneeEmployeeNo}）`,
         },
         { title: '登记时间', dataIndex: 'createdAt', render: formatPermitTime },
         {

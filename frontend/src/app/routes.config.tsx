@@ -1,3 +1,6 @@
+import { HazardsPage } from '../features/hazards/pages/HazardsPage';
+import { MyRectificationTasksPage } from '../features/hazards/pages/MyRectificationTasksPage';
+import { HazardDetailPage } from '../features/hazards/pages/HazardDetailPage';
 import { PermitDetailPage } from '../features/permits/pages/PermitDetailPage';
 import { PermitMonitorPage } from '../features/permits/pages/PermitMonitorPage';
 import { MyApprovalsPage } from '../features/permits/pages/MyApprovalsPage';
@@ -105,7 +108,7 @@ export const appRoutes: AppRoute[] = [
     path: '/hazards/tasks',
     icon: <ToolOutlined />,
     title: '我的整改',
-    component: PagePlaceholder,
+    component: MyRectificationTasksPage,
     roles: ['WORKER'],
   },
   {
@@ -151,7 +154,7 @@ export const appRoutes: AppRoute[] = [
         path: '/hazards',
         icon: <WarningOutlined />,
         title: '隐患管理',
-        component: PagePlaceholder,
+        component: HazardsPage,
         roles: ['SAFETY_MANAGER'],
       },
       {
@@ -229,7 +232,7 @@ export const appRoutes: AppRoute[] = [
     kind: 'page',
     path: '/hazards/:id',
     title: '隐患详情',
-    component: PagePlaceholder,
+    component: HazardDetailPage,
     roles: ['WORKER', 'APPROVER', 'SAFETY_MANAGER'],
     activeMenuByRole: {
       WORKER: '/hazards/tasks',
