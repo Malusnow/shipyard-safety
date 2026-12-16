@@ -21,10 +21,12 @@ export class DatabaseService implements OnModuleDestroy {
     });
   }
 
+  // 检查数据库连接
   async ping(): Promise<void> {
     await this.pool.execute('SELECT 1');
   }
 
+  // 执行参数化查询
   async execute<T extends QueryResult>(
     sql: string,
     values: (string | number | boolean | Date | null)[],
@@ -33,10 +35,12 @@ export class DatabaseService implements OnModuleDestroy {
     return rows;
   }
 
+  // 关闭数据库连接池
   async onModuleDestroy(): Promise<void> {
     await this.pool.end();
   }
 
+  // 管理事务提交、回滚与连接释放
   async transaction<T>(
     work: (connection: PoolConnection) => Promise<T>,
   ): Promise<T> {

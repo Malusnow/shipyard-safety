@@ -11,6 +11,7 @@ export class AuthService {
     private readonly jwt: JwtService,
   ) {}
 
+  // 读取并校验当前用户身份
   async getCurrentUser(id: number) {
     const user = await this.repository.findById(id);
     if (!user || user.status !== 1) {
@@ -23,6 +24,7 @@ export class AuthService {
     return user;
   }
 
+  // 校验登录凭据并签发访问令牌
   async login(dto: LoginDto) {
     const account = await this.repository.findByEmployeeNo(dto.employeeNo);
     if (

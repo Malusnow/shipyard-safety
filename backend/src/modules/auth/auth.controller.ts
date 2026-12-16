@@ -23,12 +23,14 @@ import type { AuthenticatedRequest } from './auth.types';
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  // 查询当前登录用户
   @Get('me')
   @UseGuards(JwtAuthGuard)
   me(@Req() request: AuthenticatedRequest) {
     return { code: 'OK', message: '成功', data: request.user };
   }
 
+  // 处理账号登录
   @Post('login')
   @HttpCode(200)
   @UseGuards(LoginRateLimitGuard)

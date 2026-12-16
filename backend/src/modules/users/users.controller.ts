@@ -42,6 +42,7 @@ import { UsersService } from './users.service';
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 
+  // 查询用户列表与固定角色
   @Get('users')
   async list(@Query() query: ListUsersQuery) {
     return { code: 'OK', message: '成功', data: await this.users.list(query) };
@@ -52,6 +53,7 @@ export class UsersController {
     return { code: 'OK', message: '成功', data: await this.users.roles() };
   }
 
+  // 创建和维护用户账号
   @Post('users')
   async create(
     @Req() request: AuthenticatedRequest,
@@ -77,6 +79,7 @@ export class UsersController {
     };
   }
 
+  // 重置用户密码
   @Patch('users/:id/password')
   async resetPassword(
     @Req() request: AuthenticatedRequest,

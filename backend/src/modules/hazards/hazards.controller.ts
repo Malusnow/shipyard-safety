@@ -30,6 +30,8 @@ import { CreateHazardDto } from './dto/hazards.dto';
 @Roles('SAFETY_MANAGER')
 export class HazardsController {
   constructor(private readonly service: HazardsService) {}
+
+  // 登记作业巡查隐患并按需暂停作业
   @Post() async create(
     @Req() req: AuthenticatedRequest,
     @Body() dto: CreateHazardDto,

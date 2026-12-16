@@ -19,12 +19,17 @@ export class WorkTypesService {
     private readonly repository: WorkTypesRepository,
     private readonly database: DatabaseService,
   ) {}
+
+  // 查询作业类别列表与启用选项
   list(query: ListWorkTypesQuery) {
     return this.repository.list(query);
   }
+
   options() {
     return this.repository.options();
   }
+
+  // 锁定操作者并复核安全管理员权限
   private async authorizeWrite(actorId: number, connection: PoolConnection) {
     const actor = await this.repository.lockActor(actorId, connection);
     if (!actor || actor.status !== 1)
@@ -32,6 +37,8 @@ export class WorkTypesService {
     if (actor.role_code !== 'SAFETY_MANAGER')
       throw new ForbiddenException('无权访问该接口');
   }
+
+  // 读取作业类别并校验存在性
   private async requireItem(
     id: number,
     connection: PoolConnection,
@@ -41,6 +48,8 @@ export class WorkTypesService {
     if (!item) throw new NotFoundException('作业类别不存在');
     return item;
   }
+
+  // 新增、修改与删除作业类别
   create(actorId: number, dto: CreateWorkTypesDto) {
     return this.database.transaction(async (connection) => {
       await this.authorizeWrite(actorId, connection);
@@ -48,6 +57,7 @@ export class WorkTypesService {
       return this.requireItem(id, connection);
     });
   }
+
   update(actorId: number, id: number, dto: UpdateWorkTypesDto) {
     if (
       dto.name === undefined &&
@@ -62,6 +72,7 @@ export class WorkTypesService {
       return this.requireItem(id, connection);
     });
   }
+
   async delete(actorId: number, id: number) {
     await this.database.transaction(async (connection) => {
       await this.authorizeWrite(actorId, connection);

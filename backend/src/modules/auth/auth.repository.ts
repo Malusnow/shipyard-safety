@@ -28,6 +28,7 @@ const USER_ROLES_JOIN = 'FROM users u JOIN roles r ON r.id = u.role_id';
 export class AuthRepository {
   constructor(private readonly database: DatabaseService) {}
 
+  // 查询登录账号与当前用户信息
   async findByEmployeeNo(employeeNo: string) {
     const [row] = await this.database.execute<LoginUserRow[]>(
       `${USER_QUERY}, u.password_hash
@@ -51,6 +52,7 @@ export class AuthRepository {
     return row ? this.mapUser(row) : null;
   }
 
+  // 转换用户字段与时间格式
   private mapUser(row: UserRow): CurrentUser {
     return {
       id: row.id,

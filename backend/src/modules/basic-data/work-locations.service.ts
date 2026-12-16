@@ -19,12 +19,17 @@ export class WorkLocationsService {
     private readonly repository: WorkLocationsRepository,
     private readonly database: DatabaseService,
   ) {}
+
+  // 查询作业地点列表与启用选项
   list(query: ListWorkLocationsQuery) {
     return this.repository.list(query);
   }
+
   options() {
     return this.repository.options();
   }
+
+  // 锁定操作者并复核安全管理员权限
   private async authorizeWrite(actorId: number, connection: PoolConnection) {
     const actor = await this.repository.lockActor(actorId, connection);
     if (!actor || actor.status !== 1)
@@ -32,6 +37,8 @@ export class WorkLocationsService {
     if (actor.role_code !== 'SAFETY_MANAGER')
       throw new ForbiddenException('无权访问该接口');
   }
+
+  // 读取作业地点并校验存在性
   private async requireItem(
     id: number,
     connection: PoolConnection,
@@ -41,6 +48,8 @@ export class WorkLocationsService {
     if (!item) throw new NotFoundException('作业地点不存在');
     return item;
   }
+
+  // 新增、修改与删除作业地点
   create(actorId: number, dto: CreateWorkLocationsDto) {
     return this.database.transaction(async (connection) => {
       await this.authorizeWrite(actorId, connection);
@@ -48,6 +57,7 @@ export class WorkLocationsService {
       return this.requireItem(id, connection);
     });
   }
+
   update(actorId: number, id: number, dto: UpdateWorkLocationsDto) {
     if (
       dto.name === undefined &&
@@ -62,6 +72,7 @@ export class WorkLocationsService {
       return this.requireItem(id, connection);
     });
   }
+
   async delete(actorId: number, id: number) {
     await this.database.transaction(async (connection) => {
       await this.authorizeWrite(actorId, connection);

@@ -52,6 +52,8 @@ const SELECT =
 @Injectable()
 export class PermitsRepository {
   constructor(private readonly database: DatabaseService) {}
+
+  // 使用事务连接或连接池执行查询
   private async execute<T extends QueryResult>(
     sql: string,
     values: (string | number | Date)[],
@@ -63,6 +65,8 @@ export class PermitsRepository {
     }
     return this.database.execute<T>(sql, values);
   }
+
+  // 锁定并读取最新申请信息
   async lock(id: number, connection: PoolConnection) {
     // 直接使用锁定读的申请字段，避免此前身份查询建立的快照返回旧状态。
     // 名称使用子查询读取，外层只锁申请，不额外锁申请人或基础数据行。
@@ -77,6 +81,8 @@ export class PermitsRepository {
     );
     return row ? this.map(row) : null;
   }
+
+  // 读取申请详情
   async find(id: number, connection?: PoolConnection) {
     const [row] = await this.execute<PermitRow[]>(
       `${SELECT} WHERE p.id=?`,
@@ -85,6 +91,8 @@ export class PermitsRepository {
     );
     return row ? this.map(row) : null;
   }
+
+  // 构建数据访问范围并查询申请列表
   private scope(user: CurrentUser) {
     if (user.roleCode === 'WORKER')
       return { sql: 'p.applicant_id=?', values: [user.id] };
@@ -95,6 +103,7 @@ export class PermitsRepository {
       };
     return { sql: '1=1', values: [] };
   }
+
   async list(user: CurrentUser, query: PermitQuery) {
     const scope = this.scope(user);
     const conditions = [scope.sql];
@@ -134,6 +143,8 @@ export class PermitsRepository {
       pageSize: query.pageSize,
     };
   }
+
+  // 查询审批参与情况及审批历史
   async hasApproval(id: number, userId: number, connection?: PoolConnection) {
     const rows = await this.execute<RowDataPacket[]>(
       'SELECT id FROM approval_records WHERE permit_id=? AND approver_id=? LIMIT 1',
@@ -142,6 +153,7 @@ export class PermitsRepository {
     );
     return rows.length > 0;
   }
+
   async approvals(
     id: number,
     approverId?: number,
@@ -154,6 +166,7 @@ export class PermitsRepository {
     );
     return rows.map((row) => this.mapApproval(row));
   }
+
   async mine(id: number, query: ApprovalQuery) {
     const where = ` WHERE a.approver_id=?${query.result === undefined ? '' : ' AND a.result=?'}`;
     const values: (string | number)[] =
@@ -176,6 +189,8 @@ export class PermitsRepository {
       pageSize: query.pageSize,
     };
   }
+
+  // 写入申请内容与提交状态
   async create(
     userId: number,
     dto: CreatePermitDto,
@@ -197,6 +212,7 @@ export class PermitsRepository {
     );
     return result.insertId;
   }
+
   async edit(id: number, dto: EditPermitDto, connection: PoolConnection) {
     const fields: string[] = [];
     const values: (string | Date | number)[] = [];
@@ -223,6 +239,7 @@ export class PermitsRepository {
       connection,
     );
   }
+
   async status(
     id: number,
     status: Permit['status'],
@@ -234,6 +251,8 @@ export class PermitsRepository {
       connection,
     );
   }
+
+  // 追加现场检查审批记录
   async approve(
     id: number,
     userId: number,
@@ -246,6 +265,8 @@ export class PermitsRepository {
       connection,
     );
   }
+
+  // 记录作业实际开始与完成时间
   async start(id: number, now: Date, connection: PoolConnection) {
     await this.execute<ResultSetHeader>(
       "UPDATE work_permits SET status='IN_PROGRESS',actual_start_at=?,updated_at=? WHERE id=?",
@@ -253,6 +274,7 @@ export class PermitsRepository {
       connection,
     );
   }
+
   async complete(id: number, now: Date, connection: PoolConnection) {
     await this.execute<ResultSetHeader>(
       "UPDATE work_permits SET status='COMPLETED',actual_end_at=?,updated_at=? WHERE id=?",
@@ -260,6 +282,8 @@ export class PermitsRepository {
       connection,
     );
   }
+
+  // 更新监管状态及最近管控信息
   async control(
     id: number,
     status: 'SUSPENDED' | 'IN_PROGRESS' | 'TERMINATED',
@@ -282,6 +306,8 @@ export class PermitsRepository {
       connection,
     );
   }
+
+  // 转换审批与申请的响应字段
   private mapApproval(row: ApprovalRow): Approval {
     return {
       id: row.id,
@@ -293,6 +319,7 @@ export class PermitsRepository {
       createdAt: row.created_at.toISOString(),
     };
   }
+
   private map(row: PermitRow): Permit {
     return {
       id: row.id,

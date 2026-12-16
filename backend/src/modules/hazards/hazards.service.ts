@@ -18,6 +18,8 @@ export class HazardsService {
     private readonly permits: PermitsRepository,
     private readonly hazards: HazardsRepository,
   ) {}
+
+  // 在同一事务内登记巡查隐患并处理人工暂停
   create(userId: number, dto: CreateHazardDto) {
     return this.database.transaction(async (connection) => {
       await this.users.lockUsers([userId], connection);

@@ -25,6 +25,8 @@ interface CountRow extends RowDataPacket {
 @Injectable()
 export class WorkTypesRepository {
   constructor(private readonly database: DatabaseService) {}
+
+  // 使用事务连接或连接池执行查询
   private async execute<T extends QueryResult>(
     sql: string,
     values: (string | number | null)[],
@@ -36,6 +38,8 @@ export class WorkTypesRepository {
     }
     return this.database.execute<T>(sql, values);
   }
+
+  // 锁定并读取操作者当前身份
   async lockActor(id: number, connection: PoolConnection) {
     await this.execute<RowDataPacket[]>(
       'SELECT id FROM users WHERE id = ? FOR UPDATE',
@@ -49,12 +53,15 @@ export class WorkTypesRepository {
     );
     return actor;
   }
+
+  // 查询作业类别选项、列表与详情
   options() {
     return this.execute<({ id: number; name: string } & RowDataPacket)[]>(
       'SELECT id, name FROM work_types WHERE status = 1 ORDER BY id ASC',
       [],
     );
   }
+
   async list(query: ListWorkTypesQuery) {
     const conditions: string[] = [];
     const values: (string | number)[] = [];
@@ -82,6 +89,7 @@ export class WorkTypesRepository {
       pageSize: query.pageSize,
     };
   }
+
   async findById(id: number, connection: PoolConnection, lock = false) {
     const [row] = await this.execute<ItemRow[]>(
       `SELECT * FROM work_types WHERE id = ?${lock ? ' FOR UPDATE' : ''}`,
@@ -90,6 +98,8 @@ export class WorkTypesRepository {
     );
     return row ? this.mapItem(row) : null;
   }
+
+  // 锁定作业类别供申请创建校验
   async lockById(id: number, connection: PoolConnection) {
     const [row] = await this.execute<ItemRow[]>(
       'SELECT * FROM work_types WHERE id = ? FOR UPDATE',
@@ -98,6 +108,8 @@ export class WorkTypesRepository {
     );
     return row;
   }
+
+  // 写入作业类别维护数据
   async create(dto: CreateWorkTypesDto, connection: PoolConnection) {
     const result = await this.execute<ResultSetHeader>(
       'INSERT INTO work_types (name, description, status, created_at, updated_at) VALUES (?, ?, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())',
@@ -106,6 +118,7 @@ export class WorkTypesRepository {
     );
     return result.insertId;
   }
+
   async update(
     id: number,
     dto: UpdateWorkTypesDto,
@@ -131,6 +144,7 @@ export class WorkTypesRepository {
       connection,
     );
   }
+
   async delete(id: number, connection: PoolConnection) {
     await this.execute<ResultSetHeader>(
       'DELETE FROM work_types WHERE id = ?',
@@ -138,6 +152,8 @@ export class WorkTypesRepository {
       connection,
     );
   }
+
+  // 转换作业类别字段与时间格式
   private mapItem(row: ItemRow) {
     return {
       id: row.id,

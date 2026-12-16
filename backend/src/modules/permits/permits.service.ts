@@ -32,12 +32,17 @@ export class PermitsService {
     private readonly locations: WorkLocationsRepository,
     private readonly hazards: HazardsRepository,
   ) {}
+
+  // 查询授权申请列表与本人审批历史
   list(user: CurrentUser, query: PermitQuery) {
     return this.repository.list(user, query);
   }
+
   mine(userId: number, query: ApprovalQuery) {
     return this.repository.mine(userId, query);
   }
+
+  // 锁定操作者并复核写入权限
   private async authorizeWrite(
     id: number,
     role: RoleCode,
@@ -50,6 +55,8 @@ export class PermitsService {
     if (actor.roleCode !== role) throw new ForbiddenException('无权访问该接口');
     return actor;
   }
+
+  // 读取申请并按需加锁
   private async requirePermit(id: number, connection?: PoolConnection) {
     const permit = connection
       ? await this.repository.lock(id, connection)
@@ -57,14 +64,19 @@ export class PermitsService {
     if (!permit) throw new NotFoundException('申请不存在');
     return permit;
   }
+
+  // 校验申请归属与可操作状态
   private own(permit: Permit, userId: number) {
     if (permit.applicantId !== userId)
       throw new NotFoundException('申请不存在');
   }
+
   private state(permit: Permit, allowed: Permit['status'][]) {
     if (!allowed.includes(permit.status))
       throw new ConflictException('当前状态不允许该操作');
   }
+
+  // 校验计划时间与许可是否过期
   private time(start: string, end: string) {
     const startDate = new Date(start),
       endDate = new Date(end);
@@ -82,6 +94,7 @@ export class PermitsService {
       );
     this.notExpired(end);
   }
+
   private notExpired(end: string) {
     if (Date.now() >= Math.floor(new Date(end).getTime() / 1000) * 1000)
       throw new ConflictException({
@@ -90,6 +103,8 @@ export class PermitsService {
         data: null,
       });
   }
+
+  // 检查关联隐患是否全部关闭
   private async noOpen(id: number, connection: PoolConnection) {
     if (await this.hazards.hasOpen(id, connection))
       throw new ConflictException({
@@ -98,6 +113,8 @@ export class PermitsService {
         data: null,
       });
   }
+
+  // 组织申请详情并限制历史访问范围
   private async detailData(
     permit: Permit,
     user: CurrentUser,
@@ -115,6 +132,7 @@ export class PermitsService {
     const hazards = await this.hazards.forPermit(permit.id, connection);
     return { permit, approvals, hazards };
   }
+
   async detail(user: CurrentUser, id: number) {
     const permit = await this.requirePermit(id);
     if (user.roleCode === 'WORKER') this.own(permit, user.id);
@@ -126,6 +144,8 @@ export class PermitsService {
       throw new NotFoundException('申请不存在');
     return this.detailData(permit, user);
   }
+
+  // 创建、编辑与重新提交申请
   create(userId: number, dto: CreatePermitDto) {
     return this.database.transaction(async (connection) => {
       await this.authorizeWrite(userId, 'WORKER', connection);
@@ -141,6 +161,7 @@ export class PermitsService {
       return this.repository.find(id, connection);
     });
   }
+
   async edit(userId: number, id: number, dto: EditPermitDto) {
     if (Object.values(dto).every((value) => value === undefined))
       throw new BadRequestException('至少提供一个可修改字段');
@@ -157,6 +178,7 @@ export class PermitsService {
       return this.repository.find(id, connection);
     });
   }
+
   resubmit(userId: number, id: number) {
     return this.database.transaction(async (connection) => {
       await this.authorizeWrite(userId, 'WORKER', connection);
@@ -169,6 +191,8 @@ export class PermitsService {
       return this.repository.find(id, connection);
     });
   }
+
+  // 在同一事务内保存审批、隐患及申请状态
   async approve(userId: number, id: number, dto: ApprovePermitDto) {
     if (dto.result === 'APPROVED' && dto.hazards?.length)
       throw new BadRequestException('批准时不能登记隐患');
@@ -194,6 +218,8 @@ export class PermitsService {
       return this.detailData(updated!, actor, connection);
     });
   }
+
+  // 校验当前时间是否处于许可窗口
   private window(permit: Permit, now: Date) {
     if (now.getTime() < Date.parse(permit.plannedStartAt))
       throw new ConflictException('尚未到许可开始时间');
@@ -204,6 +230,8 @@ export class PermitsService {
         data: null,
       });
   }
+
+  // 处理作业执行与监管动作
   execute(
     userId: number,
     id: number,
@@ -250,9 +278,12 @@ export class PermitsService {
       return this.repository.find(id, connection);
     });
   }
+
+  // 撤回与取消未开始的申请
   withdraw(userId: number, id: number) {
     return this.change(userId, id, ['PENDING'], 'WITHDRAWN');
   }
+
   cancel(userId: number, id: number) {
     return this.change(
       userId,
@@ -261,6 +292,8 @@ export class PermitsService {
       'CANCELLED',
     );
   }
+
+  // 在事务内执行撤回或取消状态变更
   private change(
     userId: number,
     id: number,

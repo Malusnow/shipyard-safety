@@ -30,6 +30,8 @@ import { ApprovalQuery } from './dto/permits.dto';
 @Roles('APPROVER')
 export class ApprovalsController {
   constructor(private readonly service: PermitsService) {}
+
+  // 查询本人的审批历史
   @Get('mine') async mine(
     @Req() req: AuthenticatedRequest,
     @Query() query: ApprovalQuery,

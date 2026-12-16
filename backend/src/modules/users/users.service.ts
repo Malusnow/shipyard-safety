@@ -20,13 +20,16 @@ export class UsersService {
     private readonly database: DatabaseService,
   ) {}
 
+  // 查询用户列表与固定角色
   list(query: ListUsersQuery) {
     return this.repository.list(query);
   }
+
   roles() {
     return this.repository.roles();
   }
 
+  // 锁定用户并复核管理员写入权限
   private async lockAndAuthorizeWrite(
     actorId: number,
     targetId: number | undefined,
@@ -44,6 +47,7 @@ export class UsersService {
       throw new ForbiddenException('无权访问该接口');
   }
 
+  // 校验角色与用户是否存在
   private async requireRole(id: number, connection: PoolConnection) {
     const role = await this.repository.role(id, connection);
     if (!role) throw new BadRequestException('角色不存在');
@@ -56,6 +60,7 @@ export class UsersService {
     return user;
   }
 
+  // 校验自身保护及未完成任务约束
   private async validateUserUpdate(
     actorId: number,
     user: CurrentUser,
@@ -79,6 +84,7 @@ export class UsersService {
     }
   }
 
+  // 创建和维护用户账号
   async create(actorId: number, dto: CreateUserDto) {
     const passwordHash = await hash(dto.password, 12);
     return this.database.transaction(async (connection) => {
@@ -107,6 +113,7 @@ export class UsersService {
     });
   }
 
+  // 重置用户密码
   async resetPassword(actorId: number, id: number, newPassword: string) {
     const passwordHash = await hash(newPassword, 12);
     await this.database.transaction(async (connection) => {

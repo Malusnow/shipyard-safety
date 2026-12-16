@@ -40,11 +40,14 @@ import { WorkLocationsService } from './work-locations.service';
 )
 export class WorkLocationsController {
   constructor(private readonly service: WorkLocationsService) {}
+
+  // 查询启用作业地点选项及管理列表
   @Get('options')
   @Roles('WORKER', 'APPROVER', 'SAFETY_MANAGER')
   async options() {
     return { code: 'OK', message: '成功', data: await this.service.options() };
   }
+
   @Get()
   async list(@Query() query: ListWorkLocationsQuery) {
     return {
@@ -53,6 +56,8 @@ export class WorkLocationsController {
       data: await this.service.list(query),
     };
   }
+
+  // 新增、修改与删除作业地点
   @Post()
   async create(
     @Req() request: AuthenticatedRequest,
@@ -64,6 +69,7 @@ export class WorkLocationsController {
       data: await this.service.create(request.user.id, dto),
     };
   }
+
   @Patch(':id')
   async update(
     @Req() request: AuthenticatedRequest,
@@ -76,6 +82,7 @@ export class WorkLocationsController {
       data: await this.service.update(request.user.id, params.id, dto),
     };
   }
+
   @Delete(':id')
   async delete(
     @Req() request: AuthenticatedRequest,

@@ -38,6 +38,7 @@ const USER_SELECT = `SELECT u.id, u.employee_no, u.real_name, u.role_id,
 export class UsersRepository {
   constructor(private readonly database: DatabaseService) {}
 
+  // 使用事务连接或连接池执行查询
   private async execute<T extends QueryResult>(
     sql: string,
     values: (string | number)[],
@@ -50,6 +51,7 @@ export class UsersRepository {
     return this.database.execute<T>(sql, values);
   }
 
+  // 查询固定角色
   roles() {
     return this.execute<Role[]>(
       'SELECT id, code, name, description FROM roles ORDER BY id',
@@ -66,6 +68,7 @@ export class UsersRepository {
     return role;
   }
 
+  // 锁定管理员角色及相关用户
   async lockAdminRole(connection: PoolConnection) {
     // 所有用户管理写入先锁同一固定角色行，再按 ID 锁用户，避免管理员互改时交叉加锁。
     await this.execute<RowDataPacket[]>(
@@ -84,6 +87,7 @@ export class UsersRepository {
     );
   }
 
+  // 查询用户信息与分页列表
   async findById(
     id: number,
     connection: PoolConnection,
@@ -132,6 +136,7 @@ export class UsersRepository {
     };
   }
 
+  // 锁定并检查用户未完成的作业与责任任务
   async hasUnfinishedWork(id: number, connection: PoolConnection) {
     const permits = await this.execute<RowDataPacket[]>(
       `SELECT id FROM work_permits WHERE applicant_id = ? AND status IN ('PENDING','RETURNED','APPROVED','IN_PROGRESS','SUSPENDED','WITHDRAWN') ORDER BY id FOR UPDATE`,
@@ -146,6 +151,7 @@ export class UsersRepository {
     return permits.length > 0 || hazards.length > 0;
   }
 
+  // 写入用户账号及维护信息
   async create(
     dto: CreateUserDto,
     passwordHash: string,
@@ -181,6 +187,7 @@ export class UsersRepository {
     );
   }
 
+  // 更新用户密码哈希
   async resetPassword(
     id: number,
     passwordHash: string,
@@ -193,6 +200,7 @@ export class UsersRepository {
     );
   }
 
+  // 转换用户字段与时间格式
   private mapUser(row: UserRow): CurrentUser {
     return {
       id: row.id,

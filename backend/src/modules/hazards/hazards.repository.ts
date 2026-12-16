@@ -28,6 +28,8 @@ interface HazardRow extends RowDataPacket {
 @Injectable()
 export class HazardsRepository {
   constructor(private readonly database: DatabaseService) {}
+
+  // 锁定并检查未关闭的关联隐患
   async hasOpen(permitId: number, connection: PoolConnection) {
     const [rows] = await connection.execute<RowDataPacket[]>(
       "SELECT id FROM hazards WHERE permit_id=? AND status<>'CLOSED' ORDER BY id FOR UPDATE",
@@ -35,6 +37,8 @@ export class HazardsRepository {
     );
     return rows.length > 0;
   }
+
+  // 写入审批检查发现的隐患
   async createApproval(
     permitId: number,
     locationId: number,
@@ -54,6 +58,8 @@ export class HazardsRepository {
       ],
     );
   }
+
+  // 写入作业巡查发现的隐患
   async createPatrol(
     permitId: number,
     locationId: number,
@@ -74,6 +80,8 @@ export class HazardsRepository {
     );
     return result.insertId;
   }
+
+  // 查询作业关联隐患及单条隐患详情
   async forPermit(id: number, connection?: PoolConnection) {
     const sql =
       'SELECT * FROM v_hazard_details WHERE permit_id=? ORDER BY created_at ASC,id ASC';
@@ -82,6 +90,7 @@ export class HazardsRepository {
       : await this.database.execute<HazardRow[]>(sql, [id]);
     return rows.map((row) => this.map(row));
   }
+
   async find(id: number, connection: PoolConnection) {
     const [rows] = await connection.execute<HazardRow[]>(
       'SELECT * FROM v_hazard_details WHERE id=?',
@@ -89,6 +98,8 @@ export class HazardsRepository {
     );
     return rows[0] ? this.map(rows[0]) : null;
   }
+
+  // 转换隐患字段与时间格式
   private map(row: HazardRow) {
     return {
       id: row.id,
