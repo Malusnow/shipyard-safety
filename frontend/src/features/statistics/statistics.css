@@ -1,0 +1,10 @@
+.statistics-filter {
+  gap: 12px;
+}
+.statistics-chart-scroll {
+  overflow-x: auto;
+}
+.statistics-location-scroll {
+  max-height: 430px;
+  overflow-y: auto;
+}

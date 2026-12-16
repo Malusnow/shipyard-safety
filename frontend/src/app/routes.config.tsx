@@ -32,7 +32,7 @@ import { UsersPage } from '../features/users/pages/UsersPage';
 import { RolesPage } from '../features/users/pages/RolesPage';
 import { DashboardPage } from '../features/dashboard/pages/DashboardPage';
 import type { CurrentUser } from '../features/auth/types';
-import { PagePlaceholder } from '../shared/components/PagePlaceholder';
+import { StatisticsPage } from '../features/statistics/pages/StatisticsPage';
 
 type RoleCode = CurrentUser['roleCode'];
 
@@ -198,7 +198,7 @@ export const appRoutes: AppRoute[] = [
     path: '/statistics',
     icon: <BarChartOutlined />,
     title: '统计分析',
-    component: PagePlaceholder,
+    component: StatisticsPage,
     roles: ['SAFETY_MANAGER'],
   },
   {
